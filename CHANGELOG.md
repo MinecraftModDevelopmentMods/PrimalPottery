@@ -8,6 +8,8 @@ After publishing, the action commits the next development version and changelog 
 
 ## Unreleased
 
+- Thrown and placed pottery curves from one width to the next, so the shape looks smoother. Liquid inside follows that curve.
+
 ## 0.0.2
 
 - The pottery wheel fills the block it stands on and the lower half of the block above. The outline is that whole shape, so nothing else can be placed there. Breaking either part drops one wheel, and a wheel from an older world grows the upper half when the space above it is empty.

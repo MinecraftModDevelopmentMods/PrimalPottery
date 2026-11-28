@@ -116,41 +116,30 @@ public final class Mesh {
 
     public void vessel(double centerX, double base, double centerZ, List<PotteryDisc> discs, Texture texture) {
         List<PotteryDisc> rising = fromTheBottom(discs);
+        this.revolve(centerX, base, centerZ, profile(rising, false), texture, true);
+        this.revolve(centerX, base, centerZ, profile(rising, true), texture, false);
         double y = base;
         int count = rising.size();
         for (int index = 0; index < count; index++) {
             PotteryDisc disc = rising.get(index);
-            double height = disc.height();
             double radius = clayRadius(disc);
-            double inner = Math.min(Math.max(0, disc.innerRadius()), radius);
-            if (radius > 0 && height > 0) {
-                double start = Math.PI / 8.0;
-                double step = Math.PI / 4.0;
-                for (int side = 0; side < 8; side++) {
-                    double a0 = start + side * step;
-                    double a1 = a0 + step;
-                    this.wall(centerX, centerZ, y, height, radius, a0, a1, texture, true);
-                    if (inner > 0) {
-                        this.wall(centerX, centerZ, y, height, inner, a0, a1, texture, false);
-                    }
-                }
-            }
+            double inner = clampedInner(disc);
             if (index == 0) {
                 this.floor(centerX, centerZ, y, radius, inner, texture, false);
             } else {
                 PotteryDisc below = rising.get(index - 1);
-                double belowRadius = clayRadius(below);
-                double belowInner = Math.min(Math.max(0, below.innerRadius()), belowRadius);
-                this.ledge(centerX, centerZ, y, belowRadius, radius, texture, false);
-                this.ledge(centerX, centerZ, y, belowInner, inner, texture, true);
+                if (!slopes(below, disc, false)) {
+                    this.ledge(centerX, centerZ, y, clayRadius(below), radius, texture, false);
+                }
+                if (!slopes(below, disc, true)) {
+                    this.ledge(centerX, centerZ, y, clampedInner(below), inner, texture, true);
+                }
             }
-            y += height;
+            y += Math.max(0, disc.height());
         }
         if (count > 0) {
             PotteryDisc top = rising.get(count - 1);
-            double radius = clayRadius(top);
-            double inner = Math.min(Math.max(0, top.innerRadius()), radius);
-            this.floor(centerX, centerZ, y, radius, inner, texture, true);
+            this.floor(centerX, centerZ, y, clayRadius(top), clampedInner(top), texture, true);
         }
     }
 
@@ -168,6 +157,143 @@ public final class Mesh {
 
     private static double clayRadius(PotteryDisc disc) {
         return disc.radius() > Math.max(0, disc.innerRadius()) ? disc.radius() : 0;
+    }
+
+    private static double clampedInner(PotteryDisc disc) {
+        return Math.min(Math.max(0, disc.innerRadius()), clayRadius(disc));
+    }
+
+    /** How far a radius change spreads on each side of the joint. Two block pixels. */
+    private static final double SLOPE_REACH = Pottery.PIXEL * 2;
+    private static final int SLOPE_STEPS = 4;
+
+    private record Station(double y, double radius) {
+    }
+
+    private static final class Slope {
+        final int lower;
+        final double joint;
+        final double r0;
+        final double r1;
+        double low;
+        double high;
+
+        Slope(int lower, double joint, double r0, double r1, double low, double high) {
+            this.lower = lower;
+            this.joint = joint;
+            this.r0 = r0;
+            this.r1 = r1;
+            this.low = low;
+            this.high = high;
+        }
+    }
+
+    /** A radius change eases across the joint. A solid disc meeting a hollow one stays a sharp foot. */
+    private static boolean slopes(PotteryDisc below, PotteryDisc above, boolean inner) {
+        double start = inner ? clampedInner(below) : clayRadius(below);
+        double end = inner ? clampedInner(above) : clayRadius(above);
+        if (start <= 0 || end <= 0 || Math.abs(start - end) < 1.0e-4) {
+            return false;
+        }
+        return inner || (clampedInner(below) <= 0) == (clampedInner(above) <= 0);
+    }
+
+    private static List<Station> profile(List<PotteryDisc> rising, boolean inner) {
+        int count = rising.size();
+        List<Station> stations = new ArrayList<>();
+        if (count == 0) {
+            return stations;
+        }
+        double[] y1 = new double[count];
+        double[] radius = new double[count];
+        double y = 0;
+        for (int index = 0; index < count; index++) {
+            y += Math.max(0, rising.get(index).height());
+            y1[index] = y;
+            radius[index] = inner ? clampedInner(rising.get(index)) : clayRadius(rising.get(index));
+        }
+        double top = y;
+        List<Slope> slopes = new ArrayList<>();
+        for (int index = 0; index < count - 1; index++) {
+            if (!slopes(rising.get(index), rising.get(index + 1), inner)) {
+                continue;
+            }
+            double joint = y1[index];
+            double below = Math.max(Math.max(0, rising.get(index).height()) / 2.0, SLOPE_REACH);
+            double above = Math.max(Math.max(0, rising.get(index + 1).height()) / 2.0, SLOPE_REACH);
+            slopes.add(new Slope(index, joint, radius[index], radius[index + 1], joint - below, joint + above));
+        }
+        for (int index = 0; index < slopes.size() - 1; index++) {
+            Slope first = slopes.get(index);
+            Slope second = slopes.get(index + 1);
+            double boundary = (first.joint + second.joint) / 2.0;
+            first.high = Math.min(first.high, boundary);
+            second.low = Math.max(second.low, boundary);
+        }
+        for (Slope slope : slopes) {
+            slope.low = Math.max(0, Math.min(slope.low, slope.joint));
+            slope.high = Math.min(top, Math.max(slope.high, slope.joint));
+        }
+        stations.add(new Station(0, radius[0]));
+        double cursor = 0;
+        double current = radius[0];
+        int slopeAt = 0;
+        for (int index = 0; index < count - 1; index++) {
+            double boundary = y1[index];
+            Slope slope = slopeAt < slopes.size() && slopes.get(slopeAt).lower == index ? slopes.get(slopeAt++) : null;
+            if (slope != null && slope.high - slope.low > 1.0e-4) {
+                addCurve(stations, slope.low, slope.high, slope.r0, slope.r1);
+                cursor = slope.high;
+                current = slope.r1;
+            } else if (Math.abs(radius[index + 1] - current) > 1.0e-4) {
+                if (boundary > cursor + 1.0e-4) {
+                    stations.add(new Station(boundary, current));
+                    cursor = boundary;
+                }
+                stations.add(new Station(boundary, radius[index + 1]));
+                current = radius[index + 1];
+            }
+        }
+        if (top > cursor + 1.0e-4) {
+            stations.add(new Station(top, current));
+        }
+        return stations;
+    }
+
+    private static void addCurve(List<Station> stations, double low, double high, double r0, double r1) {
+        for (int step = 0; step <= SLOPE_STEPS; step++) {
+            double u = step / (double) SLOPE_STEPS;
+            double eased = u * u * (3 - 2 * u);
+            double yy = low + (high - low) * u;
+            if (yy <= stations.get(stations.size() - 1).y + 1.0e-4) {
+                continue;
+            }
+            stations.add(new Station(yy, r0 + (r1 - r0) * eased));
+        }
+    }
+
+    private static double sample(List<Station> stations, double y) {
+        Station chosen = stations.get(0);
+        for (Station station : stations) {
+            if (station.y > y + 1.0e-4) {
+                double span = station.y - chosen.y;
+                if (span < 1.0e-6) {
+                    return station.radius;
+                }
+                double u = (y - chosen.y) / span;
+                return chosen.radius + (station.radius - chosen.radius) * u;
+            }
+            chosen = station;
+        }
+        return chosen.radius;
+    }
+
+    private void revolve(double centerX, double base, double centerZ, List<Station> stations, Texture texture, boolean outward) {
+        for (int index = 1; index < stations.size(); index++) {
+            Station lower = stations.get(index - 1);
+            Station upper = stations.get(index);
+            this.shell(centerX, centerZ, base + lower.y, base + upper.y, lower.radius, upper.radius, texture, outward);
+        }
     }
 
     public void board(double backX, double base, double z0, double depth, List<PotteryDisc> discs, Texture texture) {
@@ -229,7 +355,7 @@ public final class Mesh {
     }
 
     /**
-     * The fluid body. Each open disc is an octagon at its inner radius, inset so it stays inside the clay.
+     * The fluid body. Each open disc follows the clay's inner wall, inset so it stays inside.
      * Fill from the floor by slice volume. A full vessel's surface sits just below its rim.
      */
     public void cavity(double centerX, double base, double centerZ, List<PotteryDisc> discs, int amount) {
@@ -245,6 +371,7 @@ public final class Mesh {
         }
         // Stored capacity is rounded to whole millilitres.
         double remaining = amount >= Math.round(capacity) ? capacity : amount;
+        List<Station> wall = profile(fromTheBottom(discs), true);
         double y = base;
         for (int index = discs.size() - 1; index >= end; index--) {
             y += Math.max(0, discs.get(index).height());
@@ -261,10 +388,7 @@ public final class Mesh {
                 drawHeight = Math.min(drawHeight, height - Math.min(FLUID_INSET, height * 0.5));
             }
             if (radius > 0 && drawHeight > 0) {
-                this.ringWalls(centerX, centerZ, y, drawHeight, radius, Texture.CLAY);
-                if (top) {
-                    this.cap(centerX, centerZ, y + drawHeight, radius, Texture.CLAY, true);
-                }
+                this.fluidAlong(centerX, centerZ, base, wall, y - base, y - base + drawHeight, top, Texture.CLAY);
             }
             if (top) {
                 break;
@@ -298,12 +422,42 @@ public final class Mesh {
         return rim;
     }
 
-    private void ringWalls(double centerX, double centerZ, double bottom, double height, double radius, Texture texture) {
+    private void fluidAlong(
+            double centerX, double centerZ, double base, List<Station> wall, double low, double high, boolean cap, Texture texture
+    ) {
+        double y = low;
+        double radius = sample(wall, low) - FLUID_INSET;
+        for (Station station : wall) {
+            if (station.y <= y + 1.0e-4 || station.y >= high - 1.0e-4) {
+                continue;
+            }
+            double next = station.radius - FLUID_INSET;
+            if (radius > 0 && next > 0) {
+                this.shell(centerX, centerZ, base + y, base + station.y, radius, next, texture, true);
+            }
+            y = station.y;
+            radius = next;
+        }
+        double end = sample(wall, high) - FLUID_INSET;
+        if (radius > 0 && end > 0 && high - y > 1.0e-4) {
+            this.shell(centerX, centerZ, base + y, base + high, radius, end, texture, true);
+        }
+        if (cap && end > 0) {
+            this.cap(centerX, centerZ, base + high, end, texture, true);
+        }
+    }
+
+    private void shell(
+            double centerX, double centerZ, double bottom, double top, double radiusBottom, double radiusTop, Texture texture, boolean outward
+    ) {
+        if (top - bottom < 1.0e-4 || radiusBottom <= 0 || radiusTop <= 0) {
+            return;
+        }
         double start = Math.PI / 8.0;
         double step = Math.PI / 4.0;
         for (int side = 0; side < 8; side++) {
             double a0 = start + side * step;
-            this.wall(centerX, centerZ, bottom, height, radius, a0, a0 + step, texture, true);
+            this.band(centerX, centerZ, bottom, top, radiusBottom, radiusTop, a0, a0 + step, texture, outward);
         }
     }
 
@@ -408,31 +562,54 @@ public final class Mesh {
     private void wall(
             double centerX, double centerZ, double bottom, double height, double radius, double a0, double a1, Texture texture, boolean outward
     ) {
-        double x0 = centerX + radius * Math.cos(a0);
-        double z0 = centerZ + radius * Math.sin(a0);
-        double x1 = centerX + radius * Math.cos(a1);
-        double z1 = centerZ + radius * Math.sin(a1);
-        double top = bottom + height;
-        Direction facing = facing(x0, z0, x1, z1, centerX, centerZ, outward);
-        double nx = Math.cos(a0) + Math.cos(a1);
-        double nz = Math.sin(a0) + Math.sin(a1);
-        double len = Math.hypot(nx, nz);
-        if (len < 1.0e-8) {
-            nx = 1;
-            nz = 0;
-            len = 1;
+        this.band(centerX, centerZ, bottom, bottom + height, radius, radius, a0, a1, texture, outward);
+    }
+
+    private void band(
+            double centerX, double centerZ, double bottom, double top,
+            double radiusBottom, double radiusTop, double a0, double a1, Texture texture, boolean outward
+    ) {
+        if (top - bottom < 1.0e-4) {
+            return;
         }
-        if (!outward) {
-            nx = -nx;
-            nz = -nz;
-        }
-        nx /= len;
-        nz /= len;
+        double x0b = centerX + radiusBottom * Math.cos(a0);
+        double z0b = centerZ + radiusBottom * Math.sin(a0);
+        double x1b = centerX + radiusBottom * Math.cos(a1);
+        double z1b = centerZ + radiusBottom * Math.sin(a1);
+        double x0t = centerX + radiusTop * Math.cos(a0);
+        double z0t = centerZ + radiusTop * Math.sin(a0);
+        double x1t = centerX + radiusTop * Math.cos(a1);
+        double z1t = centerZ + radiusTop * Math.sin(a1);
+        Direction facing = facing(x0b, z0b, x1b, z1b, centerX, centerZ, outward);
         if (outward) {
-            this.face(x1, bottom, z1, x0, bottom, z0, x0, top, z0, x1, top, z1, facing, nx, 0, nz, texture);
+            double[] normal = faceNormal(x1b, bottom, z1b, x0b, bottom, z0b, x0t, top, z0t);
+            this.face(x1b, bottom, z1b, x0b, bottom, z0b, x0t, top, z0t, x1t, top, z1t, facing, normal[0], normal[1], normal[2], texture);
         } else {
-            this.face(x0, bottom, z0, x1, bottom, z1, x1, top, z1, x0, top, z0, facing, nx, 0, nz, texture);
+            double[] normal = faceNormal(x0b, bottom, z0b, x1b, bottom, z1b, x1t, top, z1t);
+            this.face(x0b, bottom, z0b, x1b, bottom, z1b, x1t, top, z1t, x0t, top, z0t, facing, normal[0], normal[1], normal[2], texture);
         }
+    }
+
+    /** Unit normal of the wound triangle. Steep slopes keep a wall-sized vertical part so they do not light up as caps. */
+    private static double[] faceNormal(double x0, double y0, double z0, double x1, double y1, double z1, double x2, double y2, double z2) {
+        double ax = x1 - x0;
+        double ay = y1 - y0;
+        double az = z1 - z0;
+        double bx = x2 - x1;
+        double by = y2 - y1;
+        double bz = z2 - z1;
+        double nx = ay * bz - az * by;
+        double ny = az * bx - ax * bz;
+        double nz = ax * by - ay * bx;
+        double horizontal = Math.hypot(nx, nz);
+        if (horizontal > 1.0e-8 && Math.abs(ny) > horizontal * 0.99) {
+            ny = Math.copySign(horizontal * 0.99, ny);
+        }
+        double len = Math.sqrt(nx * nx + ny * ny + nz * nz);
+        if (len < 1.0e-8) {
+            return new double[] {0, 1, 0};
+        }
+        return new double[] {nx / len, ny / len, nz / len};
     }
 
     private void cap(double centerX, double centerZ, double y, double radius, Texture texture, boolean up) {
