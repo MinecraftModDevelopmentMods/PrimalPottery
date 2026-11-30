@@ -3,6 +3,7 @@ package net.modcrafters.minecraft.primalpottery.fabric;
 import net.fabricmc.api.ModInitializer;
 import net.fabricmc.fabric.api.creativetab.v1.FabricCreativeModeTab;
 import net.fabricmc.fabric.api.event.player.PlayerBlockBreakEvents;
+import net.fabricmc.fabric.api.event.player.PlayerPickItemEvents;
 import net.fabricmc.fabric.api.networking.v1.PayloadTypeRegistry;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking;
 import net.minecraft.core.Registry;
@@ -44,6 +45,8 @@ public class PrimalPotteryFabric implements ModInitializer {
                 LidSync.apply(context.player(), payload.mainHand(), payload.closed()));
         ServerPlayNetworking.registerGlobalReceiver(PlacedLidPayload.TYPE, (payload, context) ->
                 PlacedLidSync.apply(context.player(), payload.pos(), payload.slot(), payload.closed()));
+        PlayerPickItemEvents.BLOCK.register((player, pos, state, includeData) ->
+                state.is(ModBlocks.POTTERY) ? PotteryBlock.pickFocused(player.level(), pos, player) : null);
         PlayerBlockBreakEvents.BEFORE.register((level, player, pos, state, entity) -> {
             if (!(state.getBlock() instanceof PotteryBlock)) {
                 return true;

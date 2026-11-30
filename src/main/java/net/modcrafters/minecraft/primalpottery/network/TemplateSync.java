@@ -1,5 +1,6 @@
 package net.modcrafters.minecraft.primalpottery.network;
 
+import java.util.ArrayList;
 import java.util.List;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.player.Player;
@@ -26,14 +27,18 @@ public final class TemplateSync {
     }
 
     public static void apply(Player player, boolean mainHand, List<PotteryDisc> discs) {
-        if (!Pottery.validProfile(discs)) {
-            return;
-        }
         InteractionHand hand = mainHand ? InteractionHand.MAIN_HAND : InteractionHand.OFF_HAND;
         ItemStack stack = player.getItemInHand(hand);
-        if (stack.is(ModItems.RAW_TEMPLATE)) {
-            ItemStack blueprint = new ItemStack(ModItems.BLUEPRINT);
-            TemplateItem.write(blueprint, new Pottery(discs));
+        Pottery.Size size = TemplateItem.size(stack);
+        if (!Pottery.validProfile(size, discs)) {
+            return;
+        }
+        List<PotteryDisc> rings = new ArrayList<>(discs);
+        Pottery.sealTemplate(rings);
+        Pottery template = new Pottery(size, rings);
+        if (stack.is(ModItems.RAW_TEMPLATE) || stack.is(ModItems.LARGE_RAW_TEMPLATE)) {
+            ItemStack blueprint = new ItemStack(size == Pottery.Size.LARGE ? ModItems.LARGE_BLUEPRINT : ModItems.BLUEPRINT);
+            TemplateItem.write(blueprint, template);
             if (stack.getCount() == 1) {
                 player.setItemInHand(hand, blueprint);
             } else {
@@ -45,8 +50,8 @@ public final class TemplateSync {
                     //player.drop(blueprint, false);
                 }
             }
-        } else if (stack.is(ModItems.BLUEPRINT)) {
-            TemplateItem.write(stack, new Pottery(discs));
+        } else if (ModItems.isBlueprint(stack)) {
+            TemplateItem.write(stack, template);
         }
     }
 }

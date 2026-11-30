@@ -9,6 +9,8 @@ import net.minecraft.network.protocol.Packet;
 import net.minecraft.network.protocol.game.ClientGamePacketListener;
 import net.minecraft.network.protocol.game.ClientboundBlockEntityDataPacket;
 import net.minecraft.world.entity.item.ItemEntity;
+import net.minecraft.world.item.ItemStack;
+import net.modcrafters.minecraft.primalpottery.pottery.Planter;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
@@ -21,12 +23,12 @@ import org.jspecify.annotations.Nullable;
 
 public class PotteryBlockEntity extends BlockEntity {
     public static final int SLOTS = 4;
-    public static final double SIZE = 12;
-    public static final double OFFSET = (32.0 - SIZE * 2.0) / 4.0;
+    public static final AABB FULL_BLOCK = new AABB(0, 0, 0, 1, 1, 1);
     public static final List<AABB> BOXES = List.of(box(0), box(1), box(2), box(3));
 
     private final Pottery[] slots = new Pottery[SLOTS];
     private final VesselContents[] contents = blank();
+    private final Planter[] planters = new Planter[SLOTS];
     private final boolean[] lids = new boolean[SLOTS];
     private final String[] dyes = new String[SLOTS];
 
@@ -37,9 +39,26 @@ public class PotteryBlockEntity extends BlockEntity {
     public static AABB box(int index) {
         boolean positiveX = index == 1 || index == 2;
         boolean positiveZ = index == 2 || index == 3;
-        double minX = positiveX ? 32.0 - OFFSET - SIZE : OFFSET;
-        double minZ = positiveZ ? 32.0 - OFFSET - SIZE : OFFSET;
-        return new AABB(minX / 32.0, 0, minZ / 32.0, (minX + SIZE) / 32.0, SIZE / 32.0, (minZ + SIZE) / 32.0);
+        double x = positiveX ? 0.5 : 0;
+        double z = positiveZ ? 0.5 : 0;
+        return new AABB(x, 0, z, x + 0.5, 0.5, z + 0.5);
+    }
+
+    public static AABB box(int index, Pottery.Size size) {
+        return size == Pottery.Size.LARGE ? FULL_BLOCK : box(index);
+    }
+
+    public boolean hasLargePot() {
+        return this.slots[0] != null && this.slots[0].size() == Pottery.Size.LARGE;
+    }
+
+    public boolean isEmpty() {
+        for (Pottery slot : this.slots) {
+            if (slot != null) {
+                return false;
+            }
+        }
+        return true;
     }
 
     public @Nullable Pottery get(int index) {
@@ -56,6 +75,29 @@ public class PotteryBlockEntity extends BlockEntity {
 
     public VesselContents[] contents() {
         return Arrays.copyOf(this.contents, this.contents.length);
+    }
+
+    public @Nullable Planter planter(int index) {
+        return this.planters[index];
+    }
+
+    public Planter[] planters() {
+        return this.planters.clone();
+    }
+
+    public void setPlanter(int index, @Nullable Planter planter) {
+        this.planters[index] = planter;
+        this.sync();
+    }
+
+    public void dropPlanting(int index) {
+        Planter planter = this.planters[index];
+        if (this.level != null && !this.level.isClientSide() && planter != null) {
+            Block.popResource(this.level, this.worldPosition, new ItemStack(planter.soil()));
+            if (planter.plant() != null) {
+                Block.popResource(this.level, this.worldPosition, new ItemStack(planter.plant()));
+            }
+        }
     }
 
     public boolean lid(int index) {
@@ -90,12 +132,18 @@ public class PotteryBlockEntity extends BlockEntity {
         if (index < 0 || index >= SLOTS || this.slots[index] == null) {
             return;
         }
-        this.contents[index] = contents == null || contents.isEmpty() ? VesselContents.EMPTY : contents;
+        if (this.planters[index] != null) {
+            return;
+        }
+        this.contents[index] = contents == null || contents.isEmpty() ? VesselContents.EMPTY : contents.limitedTo(this.slots[index]);
         this.sync();
     }
 
     public void setLid(int index, boolean lid) {
         if (index < 0 || index >= SLOTS || this.slots[index] == null) {
+            return;
+        }
+        if (lid && this.planters[index] != null) {
             return;
         }
         this.lids[index] = lid;
@@ -107,7 +155,17 @@ public class PotteryBlockEntity extends BlockEntity {
     }
 
     public boolean put(int index, Pottery pottery, VesselContents contents, boolean lid, @Nullable String dye) {
-        if (index < 0 || index >= this.slots.length || this.slots[index] != null) {
+        return this.put(index, pottery, contents, lid, dye, null);
+    }
+
+    public boolean put(int index, Pottery pottery, VesselContents contents, boolean lid, @Nullable String dye, @Nullable Planter planter) {
+        if (pottery.size() == Pottery.Size.LARGE) {
+            if (!this.isEmpty()) {
+                return false;
+            }
+            index = 0;
+        }
+        if (index < 0 || index >= this.slots.length || this.hasLargePot() || this.slots[index] != null) {
             return false;
         }
         Pottery[] next = Arrays.copyOf(this.slots, this.slots.length);
@@ -115,9 +173,10 @@ public class PotteryBlockEntity extends BlockEntity {
         boolean[] nextLids = Arrays.copyOf(this.lids, this.lids.length);
         String[] nextDyes = Arrays.copyOf(this.dyes, this.dyes.length);
         next[index] = pottery;
-        nextContents[index] = contents == null || contents.isEmpty() ? VesselContents.EMPTY : contents;
+        nextContents[index] = contents == null || contents.isEmpty() ? VesselContents.EMPTY : contents.limitedTo(pottery);
         nextLids[index] = lid;
         nextDyes[index] = dye == null || dye.isEmpty() ? null : dye;
+        this.planters[index] = planter;
         this.replace(next, nextContents, nextLids, nextDyes);
         return true;
     }
@@ -127,6 +186,7 @@ public class PotteryBlockEntity extends BlockEntity {
             return null;
         }
         Pottery taken = this.slots[index];
+        this.planters[index] = null;
         Pottery[] next = Arrays.copyOf(this.slots, this.slots.length);
         VesselContents[] nextContents = Arrays.copyOf(this.contents, this.contents.length);
         boolean[] nextLids = Arrays.copyOf(this.lids, this.lids.length);
@@ -148,6 +208,7 @@ public class PotteryBlockEntity extends BlockEntity {
             if (pottery == null) {
                 continue;
             }
+            this.dropPlanting(index);
             this.level.addFreshEntity(new ItemEntity(
                     this.level,
                     this.worldPosition.getX() + 0.5,
@@ -206,6 +267,21 @@ public class PotteryBlockEntity extends BlockEntity {
         return contents;
     }
 
+    // Ctrl-pick already carries the selected pot. Omit the other slots from vanilla's extra block data.
+    //? if >=26.1 {
+    @Override
+    public void removeComponentsFromTag(net.minecraft.world.level.storage.ValueOutput output) {
+        super.removeComponentsFromTag(output);
+        output.discard("pottery");
+    }
+    //?} else {
+    /*@Override
+    public void removeComponentsFromTag(CompoundTag tag) {
+        super.removeComponentsFromTag(tag);
+        tag.remove("pottery");
+    }
+    *///?}
+
     private CompoundTag saveSlots() {
         CompoundTag tag = new CompoundTag();
         ListTag list = new ListTag();
@@ -215,6 +291,9 @@ public class PotteryBlockEntity extends BlockEntity {
             if (slot != null) {
                 entry.put("pottery", slot.save());
                 this.contents[index].write(entry);
+                if (this.planters[index] != null) {
+                    this.planters[index].save(entry);
+                }
                 if (this.lids[index]) {
                     entry.putBoolean("lid", true);
                 }
@@ -235,6 +314,7 @@ public class PotteryBlockEntity extends BlockEntity {
             this.contents[index] = VesselContents.EMPTY;
             this.lids[index] = false;
             this.dyes[index] = null;
+            this.planters[index] = null;
             if (index >= list.size()) {
                 continue;
             }
@@ -242,8 +322,11 @@ public class PotteryBlockEntity extends BlockEntity {
             CompoundTag pottery = Nbt.compound(entry, "pottery");
             if (!pottery.isEmpty()) {
                 this.slots[index] = Pottery.load(pottery);
-                this.contents[index] = VesselContents.read(entry);
+                this.contents[index] = VesselContents.read(entry).limitedTo(this.slots[index]);
                 this.lids[index] = Nbt.getBoolean(entry, "lid");
+                if (entry.contains("soil") && this.contents[index].isEmpty() && !this.lids[index] && Planter.fits(this.slots[index])) {
+                    this.planters[index] = Planter.load(entry, this.slots[index].size());
+                }
                 String dye = Nbt.getString(entry, "dye");
                 this.dyes[index] = dye.isEmpty() ? null : dye;
             }

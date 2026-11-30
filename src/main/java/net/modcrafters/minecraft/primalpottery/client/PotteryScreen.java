@@ -169,7 +169,7 @@ public final class PotteryScreen extends Screen {
     }
 
     private void drawContents(GuiGraphicsExtractor graphics) {
-        PotteryPreview.draw(graphics, this.pottery, this.closed, this.dye, this.left + 8, this.top + 4, this.left + 112, this.top + 36);
+        PotteryPreview.draw(graphics, this.pottery, this.contents, this.closed, this.dye, this.left + 8, this.top + 4, this.left + 112, this.top + 36);
         if (!this.pottery.classify().type().isVessel()) {
             return;
         }

@@ -32,18 +32,33 @@ public final class TemplateItem extends Item {
 
     /** Starting shape for a raw template and for blueprints saved without a profile. */
     public static Pottery fresh() {
-        double[] radii = {
-                5, 5, 5, 5,
-                5.5, 5.5, 5.5, 5.5, 5.5, 5.5, 5.5, 5.5, 5.5, 5.5, 5.5, 5.5, 5.5, 5.5,
-                5, 5,
-                4.5, 4.5,
-                3, 3
-        };
-        List<PotteryDisc> discs = new ArrayList<>(radii.length);
-        for (double radius : radii) {
-            discs.add(new PotteryDisc(0.5, radius));
+        return fresh(Pottery.Size.SMALL);
+    }
+
+    public static Pottery.Size size(ItemStack stack) {
+        return stack.is(ModItems.LARGE_BLUEPRINT) || stack.is(ModItems.LARGE_RAW_TEMPLATE)
+                ? Pottery.Size.LARGE : Pottery.Size.SMALL;
+    }
+
+    public static Pottery fresh(Pottery.Size size) {
+        // Sample the starter jug into one editable ring per unit of clay.
+        List<PotteryDisc> jug = Pottery.jug().discs();
+        double height = jug.stream().mapToDouble(PotteryDisc::height).sum();
+        double widest = jug.stream().mapToDouble(PotteryDisc::radius).max().orElseThrow();
+        double scale = size.radius() / widest;
+        List<PotteryDisc> rings = new ArrayList<>(size.units);
+        int index = 0;
+        double end = jug.getFirst().height();
+        for (int row = 0; row < size.units; row++) {
+            double y = (row + 0.5) * height / size.units;
+            while (y >= end && index + 1 < jug.size()) {
+                end += jug.get(++index).height();
+            }
+            PotteryDisc disc = jug.get(index);
+            rings.add(new PotteryDisc(1, disc.radius() * scale, disc.innerRadius() * scale));
         }
-        return new Pottery(discs);
+        Pottery.sealTemplate(rings);
+        return new Pottery(size, rings);
     }
 
     public static void write(ItemStack stack, Pottery pottery) {
@@ -65,7 +80,8 @@ public final class TemplateItem extends Item {
     /** The saved profile, or the editor's starting shape. */
     public static Pottery profile(ItemStack stack) {
         Pottery saved = read(stack);
-        return saved == null ? fresh() : saved;
+        Pottery.Size size = size(stack);
+        return saved == null || saved.size() != size ? fresh(size) : saved;
     }
 
     //? if >=26.1 {
@@ -81,9 +97,11 @@ public final class TemplateItem extends Item {
     *///?}
 
     private static void appendBlueprintDetails(ItemStack stack, Consumer<Component> tooltip) {
-        if (stack.is(ModItems.BLUEPRINT)) {
+        if (ModItems.isBlueprint(stack)) {
             Pottery.Info info = profile(stack).classify();
             tooltip.accept(Component.translatable("tooltip.primalpottery.type", info.type().tooltipName()));
+            tooltip.accept(Component.translatable(size(stack) == Pottery.Size.LARGE
+                    ? "tooltip.primalpottery.wheel_clay_block" : "tooltip.primalpottery.wheel_clay_ball"));
             if (info.type().isVessel()) {
                 tooltip.accept(Component.translatable("tooltip.primalpottery.capacity", info.volume()));
             }

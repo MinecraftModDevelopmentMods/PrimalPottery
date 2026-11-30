@@ -10,6 +10,10 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import net.minecraft.ChatFormatting;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
+import net.minecraft.nbt.ListTag;
+import net.minecraft.world.level.block.state.properties.BlockStateProperties;
 import net.minecraft.SharedConstants;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.nbt.CompoundTag;
@@ -31,6 +35,7 @@ import net.modcrafters.minecraft.primalpottery.client.Sprites;
 import net.modcrafters.minecraft.primalpottery.item.ModItems;
 import net.modcrafters.minecraft.primalpottery.item.PotteryItem;
 import net.modcrafters.minecraft.primalpottery.item.RawPotteryItem;
+import net.modcrafters.minecraft.primalpottery.item.TemplateItem;
 import net.modcrafters.minecraft.primalpottery.recipe.FirePotteryRecipe;
 import net.modcrafters.minecraft.primalpottery.recipe.PaintPotteryRecipe;
 import org.junit.jupiter.api.BeforeAll;
@@ -63,6 +68,21 @@ class PotteryTest {
         // Freezing the registries drops the intrusive-holder map. ModItems still constructs its
         // blocks through that map, so put it back before the first touch.
         openIntrusiveHolders();
+    }
+
+    @Test
+    void treeSnapshotPreservesBranchAxesAndReadsEarlierTrees() {
+        var log = Blocks.BIRCH_LOG.defaultBlockState();
+        var branch = log.setValue(BlockStateProperties.AXIS, Direction.Axis.X);
+        var tree = new MiniatureTree(Map.of(BlockPos.ZERO, log, BlockPos.ZERO.above(), branch));
+        assertEquals(tree.voxels(), MiniatureTree.load(tree.save()).voxels());
+
+        var group = new CompoundTag();
+        group.putString("block", "minecraft:birch_log");
+        group.putIntArray("positions", new int[]{32 | (32 << 6)});
+        var legacy = new ListTag();
+        legacy.add(group);
+        assertEquals(Map.of(BlockPos.ZERO, log), MiniatureTree.load(legacy).voxels());
     }
 
     private static boolean componentsBound(net.minecraft.world.item.Item item) {
@@ -105,11 +125,7 @@ class PotteryTest {
             Class.forName("net.modcrafters.minecraft.primalpottery.item.ModItems");
             Registry.register(BuiltInRegistries.BLOCK, ModBlocks.WHEEL_ID, ModBlocks.WHEEL);
             Registry.register(BuiltInRegistries.BLOCK, ModBlocks.POTTERY_ID, ModBlocks.POTTERY);
-            Registry.register(BuiltInRegistries.ITEM, ModItems.WHEEL_ID, ModItems.WHEEL);
-            Registry.register(BuiltInRegistries.ITEM, ModItems.POTTERY_ID, ModItems.POTTERY);
-            Registry.register(BuiltInRegistries.ITEM, ModItems.RAW_POTTERY_ID, ModItems.RAW_POTTERY);
-            Registry.register(BuiltInRegistries.ITEM, ModItems.BLUEPRINT_ID, ModItems.BLUEPRINT);
-            Registry.register(BuiltInRegistries.ITEM, ModItems.RAW_TEMPLATE_ID, ModItems.RAW_TEMPLATE);
+            ModItems.register((id, item) -> Registry.register(BuiltInRegistries.ITEM, id, item));
             java.lang.reflect.Method bind = null;
             java.lang.reflect.Method holderOf = null;
             Object empty = null;
@@ -134,6 +150,20 @@ class PotteryTest {
     }
 
     @Test
+    void editingANarrowShoulderLimitsTheHollowOnBothSides() {
+        List<PotteryDisc> rings = new java.util.ArrayList<>();
+        for (int i = 0; i < 9; i++) {
+            rings.add(new PotteryDisc(1, i == 4 ? 2 : 7, 7));
+        }
+        Pottery.sealTemplate(rings);
+        assertEquals(List.of(5D, 5D, 1D, 1D, 0D, 1D, 1D, 5D, 0D),
+                rings.stream().map(PotteryDisc::innerRadius).toList());
+        List<PotteryDisc> sealed = List.copyOf(rings);
+        Pottery.sealTemplate(rings);
+        assertEquals(sealed, rings);
+    }
+
+    @Test
     void classificationUsesTheOpeningAndWidestOutsideDiameter() {
         assertEquals(PotteryType.POT, vessel(5).classify().type());
         assertEquals(PotteryType.JAR, vessel(4.95).classify().type());
@@ -151,7 +181,25 @@ class PotteryTest {
                 new PotteryDisc(1, 4, 0)
         ));
         assertEquals(PotteryType.JAR, pottery.classify().type());
-        assertEquals(48, pottery.classify().volume());
+        assertEquals(35, pottery.classify().volume());
+    }
+
+    @Test
+    void changingTheHollowStillMattersNearMaximumCapacity() {
+        for (Pottery.Size size : Pottery.Size.values()) {
+            double radius = size.radius();
+            double inner = radius - Pottery.TEMPLATE_WALL;
+            int openHeight = size.units - 1;
+            PotteryDisc floor = new PotteryDisc(1, radius);
+            Pottery full = new Pottery(size, List.of(new PotteryDisc(openHeight, radius, inner), floor));
+            Pottery shorter = new Pottery(size, List.of(new PotteryDisc(openHeight - 1, radius, inner), floor));
+            Pottery narrower = new Pottery(size, List.of(new PotteryDisc(openHeight, radius, inner - 1), floor));
+            Pottery nearlyFull = new Pottery(size, List.of(new PotteryDisc(openHeight, radius, inner - 0.00001), floor));
+            assertEquals(size.maxVolume, full.classify().volume());
+            assertEquals(Math.round(size.maxVolume * (openHeight - 1.0) / openHeight), shorter.classify().volume());
+            assertEquals(Math.round(size.maxVolume * Math.pow((inner - 1) / inner, 2)), narrower.classify().volume());
+            assertEquals(size.maxVolume - 1, nearlyFull.classify().volume());
+        }
     }
 
     @Test
@@ -175,9 +223,12 @@ class PotteryTest {
     }
 
     @Test
-    void wheelWithoutATemplateKeepsTheVase() {
-        assertEquals(5, Pottery.formed(null).discs().size());
-        assertEquals(2, Pottery.formed(null).discs().getFirst().radius(), 0.0001);
+    void wheelWithoutATemplateThrowsAJug() {
+        Pottery jug = Pottery.formed(null);
+        assertEquals(PotteryType.JUG, jug.classify().type());
+        assertEquals(jug.discs(), Pottery.display().discs());
+        assertTrue(jug.discs().getFirst().innerRadius() > 1);
+        assertTrue(jug.discs().stream().mapToDouble(PotteryDisc::radius).max().orElse(0) > 5);
     }
 
     @Test
@@ -213,7 +264,7 @@ class PotteryTest {
         assertEquals(5, Pottery.shaped(edge, tall, 0).discs().getFirst().radius(), 0.0001);
 
         Pottery vase = Pottery.shaped(null, Pottery.formed(null), 0.5);
-        assertEquals(3, vase.discs().getFirst().radius(), 0.0001);
+        assertEquals(3.7, vase.discs().getFirst().radius(), 0.0001);
         assertEquals(Pottery.formed(null).discs().size(), vase.discs().size());
         assertTrue(Pottery.validProfile(vase.discs()));
         assertTrue(Pottery.validProfile(Pottery.shaped(stacked, pair, 0.5).discs()));
@@ -302,12 +353,37 @@ class PotteryTest {
         assertNull(PotteryItem.dye(undyed));
         assertEquals(0x2F4BFF, fired.getItem().getName(fired).getStyle().getColor().getValue());
         assertNull(undyed.getItem().getName(undyed).getStyle().getColor());
-        assertEquals(Ids.of("minecraft", "block/white_concrete"), Sprites.clayTexture("blue"));
+        assertEquals(Ids.of("block/dyed_clay"), Sprites.clayTexture("blue"));
         assertEquals(0x2F4BFF, Sprites.dyeTint("blue"));
         assertEquals(0xFFFFFF, Sprites.dyeTint(null));
         assertEquals(Ids.of("minecraft", "block/clay"), Sprites.rawTexture());
-        assertEquals(Ids.of("minecraft", "block/red_terracotta"), Sprites.clayTexture(null));
-        assertEquals(Ids.of("minecraft", "block/red_terracotta"), Sprites.clayTexture("blue_dye"));
+        assertEquals(Ids.of("block/fired_clay"), Sprites.clayTexture(null));
+        assertEquals(Ids.of("block/fired_clay"), Sprites.clayTexture("blue_dye"));
+    }
+
+    @Test
+    void rawPotteryStacksBySizeProfileAndDye() {
+        for (Pottery.Size size : Pottery.Size.values()) {
+            int limit = size == Pottery.Size.SMALL ? 16 : 4;
+            Pottery profile = TemplateItem.fresh(size);
+            ItemStack raw = RawPotteryItem.stack(profile);
+            assertEquals(limit, raw.getMaxStackSize());
+            ItemStack painted = paintAssemble(2, 1, pad(2, raw.copyWithCount(limit), vanillaDye(DyeColor.BLUE)));
+            assertEquals(1, painted.getCount());
+            assertEquals(limit, painted.getMaxStackSize());
+            var inventory = new net.minecraft.world.SimpleContainer(3);
+            inventory.setItem(0, RawPotteryItem.stack(profile, "blue").copyWithCount(limit - 1));
+            inventory.addItem(painted.copyWithCount(2));
+            assertEquals(limit, inventory.getItem(0).getCount());
+            assertEquals(1, inventory.getItem(1).getCount());
+            inventory.addItem(raw);
+            assertTrue(ItemStack.isSameItemSameComponents(raw, inventory.getItem(2)));
+            ItemStack otherShape = RawPotteryItem.stack(new Pottery(size, List.of(new PotteryDisc(1, 2))), "blue");
+            assertFalse(ItemStack.isSameItemSameComponents(painted, otherShape));
+            ItemStack fired = fireAssemble(painted.copyWithCount(limit));
+            assertEquals(1, fired.getCount());
+            assertEquals(limit, fired.getMaxStackSize());
+        }
     }
 
     @Test
@@ -370,6 +446,29 @@ class PotteryTest {
     }
 
     @Test
+    void resizeKeepsTheFootAndLipAndRoundTripsAtTheChosenHeight() {
+        for (Pottery.Size size : Pottery.Size.values()) {
+            Pottery shape = new Pottery(size, List.of(new PotteryDisc(2, 5, 3),
+                    new PotteryDisc(3, 7, 5), new PotteryDisc(1, 4)));
+            Pottery shortPot = shape.withHeight(3);
+            assertEquals(3, shortPot.height());
+            assertEquals(5, shortPot.discs().getFirst().radius());
+            assertEquals(4, shortPot.discs().getLast().radius());
+            assertEquals(0, shortPot.discs().getLast().innerRadius());
+            assertEquals(shortPot.discs(), Pottery.load(shortPot.save()).discs());
+            assertEquals(size.units, shape.withHeight(99).height());
+            assertEquals(1, shape.withHeight(0).height());
+        }
+    }
+
+    @Test
+    void largeLidSpansEvenAThickRim() {
+        Pottery broad = new Pottery(Pottery.Size.LARGE, List.of(new PotteryDisc(2, 15, 5), new PotteryDisc(1, 12)));
+        assertEquals(15, broad.cover().radius());
+        assertEquals(broad.cover().radius(), broad.lidDisc().radius());
+    }
+
+    @Test
     void lidCopiesTheRimAndLeavesTheProfile() {
         Pottery pottery = new Pottery(List.of(
                 new PotteryDisc(1, 0, 0),
@@ -388,7 +487,7 @@ class PotteryTest {
         Pottery.Cover cover = pottery.cover();
         assertEquals(1 + 2 + 3 + 1, cover.top(), 0.0001);
         assertEquals(2, cover.layer(), 0.0001);
-        assertEquals(2, cover.hole(), 0.0001);
+        assertEquals(3, cover.radius(), 0.0001);
 
         Pottery lump = new Pottery(List.of(new PotteryDisc(2, 4, 0), new PotteryDisc(2, 4, 0)));
         assertNull(lump.lidDisc());
@@ -419,15 +518,34 @@ class PotteryTest {
     }
 
     @Test
+    void templatesKeepTheirSizeThroughFormingAndFiring() {
+        for (Pottery.Size size : Pottery.Size.values()) {
+            Pottery blank = TemplateItem.fresh(size);
+            assertEquals(size.units, blank.discs().size());
+            assertEquals(size.units, blank.discs().stream().mapToDouble(PotteryDisc::height).sum(), 1e-6);
+            assertEquals(size.radius(), blank.discs().stream().mapToDouble(PotteryDisc::radius).max().orElseThrow(), 1e-6);
+            assertTrue(Pottery.validProfile(size, blank.discs()));
+            Pottery shaped = Pottery.shaped(null, blank, 0.75);
+            assertEquals(size, shaped.size());
+            assertEquals(size, RawPotteryItem.wheelProfile(RawPotteryItem.stack(shaped)).size());
+            assertEquals(size, PotteryItem.read(PotteryItem.stack(blank)).size());
+        }
+        assertFalse(Pottery.validProfile(Pottery.Size.SMALL, TemplateItem.fresh(Pottery.Size.LARGE).discs()));
+        assertFalse(Pottery.validProfile(Pottery.Size.LARGE, List.of(new PotteryDisc(33, 16))));
+        assertFalse(Pottery.validProfile(Pottery.Size.LARGE, List.of(new PotteryDisc(32, 16.1))));
+        assertEquals(Pottery.Size.SMALL, Pottery.load(Pottery.jug().save()).size());
+    }
+
+    @Test
     void profilesRejectInvalidDimensionsAndKeepOlderZeroWidthWalls() {
         for (PotteryDisc invalid : List.of(new PotteryDisc(0, 2), new PotteryDisc(Double.NaN, 2),
-                new PotteryDisc(1, Double.POSITIVE_INFINITY), new PotteryDisc(1, -1), new PotteryDisc(1, 6),
+                new PotteryDisc(1, Double.POSITIVE_INFINITY), new PotteryDisc(1, -1), new PotteryDisc(1, 8.01),
                 new PotteryDisc(1, 2, Double.NaN), new PotteryDisc(1, 2, -1))) {
             Pottery bad = new Pottery(List.of(invalid));
             assertFalse(Pottery.validProfile(bad.discs()));
             assertEquals(Pottery.display().discs(), Pottery.load(bad.save()).discs());
         }
-        assertFalse(Pottery.validProfile(List.of(new PotteryDisc(7, 2), new PotteryDisc(7, 2))));
+        assertFalse(Pottery.validProfile(List.of(new PotteryDisc(8, 2), new PotteryDisc(8.01, 2))));
         assertFalse(Pottery.validProfile(java.util.Collections.nCopies(65, new PotteryDisc(0.1, 2))));
         Pottery crossed = new Pottery(List.of(new PotteryDisc(1, 2, 3), new PotteryDisc(1, 2)));
         assertFalse(Pottery.validProfile(crossed.discs()));

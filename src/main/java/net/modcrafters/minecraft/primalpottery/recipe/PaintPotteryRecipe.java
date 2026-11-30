@@ -99,6 +99,7 @@ public final class PaintPotteryRecipe extends CustomRecipe {
         PotteryItem.copyPottery(found.raw, tag);
         tag.putString("dye", found.color.getName());
         result.set(DataComponents.CUSTOM_DATA, CustomData.of(tag));
+        result.set(DataComponents.MAX_STACK_SIZE, PotteryItem.read(found.raw).size().emptyStackLimit);
         PotteryItem.showColor(result, found.color.getName());
         return result;
     }

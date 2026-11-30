@@ -36,7 +36,7 @@ public class PrimalPotteryFabricClient implements ClientModInitializer {
         PotteryPreview.SINK = (graphics, state) -> graphics.guiRenderState.addPicturesInPictureState(state);
         SpecialModelRenderers.ID_MAPPER.put(Ids.of("pottery"), PotterySpecialRenderer.Unbaked.MAP_CODEC);
         BlockEntityRendererRegistry.register(ModBlockEntities.WHEEL, context -> new WheelRenderer());
-        BlockEntityRendererRegistry.register(ModBlockEntities.POTTERY, context -> new PotteryRenderer());
+        BlockEntityRendererRegistry.register(ModBlockEntities.POTTERY, PotteryRenderer::new);
         LevelRenderEvents.BEFORE_BLOCK_OUTLINE.register((context, outline) -> {
             Minecraft minecraft = Minecraft.getInstance();
             if (minecraft.level == null || minecraft.player == null) {

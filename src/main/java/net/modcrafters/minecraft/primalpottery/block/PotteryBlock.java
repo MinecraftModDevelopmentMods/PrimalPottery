@@ -2,14 +2,15 @@ package net.modcrafters.minecraft.primalpottery.block;
 
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
-import net.minecraft.core.component.DataComponents;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResult;
 import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
-import net.minecraft.world.item.component.CustomData;
+import net.minecraft.world.item.BlockItem;
+import net.modcrafters.minecraft.primalpottery.pottery.Planter;
+import net.modcrafters.minecraft.primalpottery.pottery.MiniatureTree;
 import net.minecraft.world.level.BlockGetter;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Block;
@@ -22,6 +23,7 @@ import net.minecraft.world.level.block.state.StateDefinition;
 import net.minecraft.world.level.block.state.properties.IntegerProperty;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.shapes.CollisionContext;
+import net.minecraft.world.phys.shapes.EntityCollisionContext;
 import net.minecraft.world.phys.shapes.Shapes;
 import net.minecraft.world.phys.shapes.VoxelShape;
 import net.modcrafters.minecraft.primalpottery.client.PotteryScreen;
@@ -36,7 +38,7 @@ public class PotteryBlock extends Block implements EntityBlock {
     public static final IntegerProperty LIGHT = IntegerProperty.create("light", 0, 15);
     private static final VoxelShape[] PARTS = parts();
     private static final VoxelShape[] OCCUPIED = occupied();
-    private static final VoxelShape FOOTPRINT = OCCUPIED[(1 << PotteryBlockEntity.SLOTS) - 1];
+    private static final VoxelShape PLACEMENT_BASE = Shapes.box(0, 0, 0, 1, 1.0 / 64, 1);
 
     public PotteryBlock(Properties properties) {
         super(properties);
@@ -50,7 +52,14 @@ public class PotteryBlock extends Block implements EntityBlock {
 
     @Override
     protected VoxelShape getShape(BlockState state, BlockGetter level, BlockPos pos, CollisionContext context) {
-        return FOOTPRINT;
+        VoxelShape pots = occupied(level, pos);
+        // A held pot can target the floor of an empty slot, even on a floating pottery block.
+        if (context instanceof EntityCollisionContext entity && entity.getEntity() instanceof Player player
+                && (Placement.holding(player.getMainHandItem())
+                || player.getMainHandItem().isEmpty() && Placement.holding(player.getOffhandItem()))) {
+            return Shapes.or(pots, PLACEMENT_BASE);
+        }
+        return pots;
     }
 
     @Override
@@ -74,20 +83,22 @@ public class PotteryBlock extends Block implements EntityBlock {
         if (!(level.getBlockEntity(pos) instanceof PotteryBlockEntity pottery)) {
             return false;
         }
-        int part = PartHits.nearest(
-                PotteryBlockEntity.BOXES,
-                pos,
-                player.getEyePosition(),
-                Placement.reachEnd(player)
-        );
-        if (part < 0 || pottery.get(part) == null) {
+        BlockState state = level.getBlockState(pos);
+        BlockHitResult hit = focusedHit(level, pos, player);
+        if (hit == null) {
+            return true;
+        }
+        int part = pottery.hasLargePot() ? 0 : PartHits.quadrant(pos, hit.getLocation(), hit.getDirection());
+        if (pottery.get(part) == null) {
             return true;
         }
         Pottery taken = pottery.get(part);
         VesselContents contents = pottery.contents(part);
         boolean lid = pottery.lid(part);
         String dye = pottery.dye(part);
-        BlockState state = level.getBlockState(pos);
+        if (!player.hasInfiniteMaterials()) {
+            pottery.dropPlanting(part);
+        }
         pottery.take(part);
         if (!level.isClientSide()) {
             if (!player.hasInfiniteMaterials()) {
@@ -96,6 +107,25 @@ public class PotteryBlock extends Block implements EntityBlock {
             level.levelEvent(2001, pos, Block.getId(state));
         }
         return true;
+    }
+
+    private static @Nullable BlockHitResult focusedHit(BlockGetter level, BlockPos pos, Player player) {
+        return level.getBlockState(pos).getShape(level, pos, CollisionContext.of(player))
+                .clip(player.getEyePosition(), Placement.reachEnd(player), pos);
+    }
+
+    public static ItemStack pickFocused(BlockGetter level, BlockPos pos, Player player) {
+        return pickFocused(level, pos, focusedHit(level, pos, player));
+    }
+
+    public static ItemStack pickFocused(BlockGetter level, BlockPos pos, @Nullable BlockHitResult hit) {
+        if (hit == null || !(level.getBlockEntity(pos) instanceof PotteryBlockEntity pots)) {
+            return ItemStack.EMPTY;
+        }
+        int part = pots.hasLargePot() ? 0 : PartHits.quadrant(pos, hit.getLocation(), hit.getDirection());
+        Pottery profile = pots.get(part);
+        return profile == null ? ItemStack.EMPTY
+                : PotteryItem.stack(profile, pots.contents(part), pots.lid(part), pots.dye(part), pots.planter(part));
     }
 
     @Override
@@ -145,12 +175,13 @@ public class PotteryBlock extends Block implements EntityBlock {
         if (!(level.getBlockEntity(pos) instanceof PotteryBlockEntity pottery)) {
             return InteractionResult.FAIL;
         }
-        int target = Placement.destination(pottery, part, sneak, face);
+        Pottery profile = PotteryItem.read(stack);
+        int target = Placement.destination(pottery, part, sneak, face, profile.size());
         if (target < 0) {
             return InteractionResult.FAIL;
         }
         if (!level.isClientSide()) {
-            if (!pottery.put(target, PotteryItem.read(stack), PotteryItem.contents(stack), PotteryItem.lid(stack), PotteryItem.dye(stack))) {
+            if (!pottery.put(target, profile, PotteryItem.contents(stack), PotteryItem.lid(stack), PotteryItem.dye(stack), PotteryItem.planter(stack))) {
                 return InteractionResult.FAIL;
             }
             level.playSound(null, pos, SoundType.DECORATED_POT.getPlaceSound(), SoundSource.BLOCKS, 1, 0.8F);
@@ -165,7 +196,13 @@ public class PotteryBlock extends Block implements EntityBlock {
         if (!(level.getBlockEntity(pos) instanceof PotteryBlockEntity pottery)) {
             return InteractionResult.PASS;
         }
-        int part = PartHits.quadrant(pos, hit.getLocation());
+        int part = pottery.hasLargePot() ? 0 : PartHits.quadrant(pos, hit.getLocation(), hit.getDirection());
+        Pottery pot = pottery.get(part);
+        if (pot != null && stack.isEmpty() && player.getMainHandItem().isEmpty() && !player.isShiftKeyDown()
+                && player.getOffhandItem().getItem() instanceof BlockItem offhand
+                && (Planter.isSoil(offhand.getBlock()) || Planter.acceptsPlant(pot.size(), offhand.getBlock()))) {
+            stack = player.getOffhandItem();
+        }
         if (stack.isEmpty()) {
             if (pottery.get(part) == null) {
                 return InteractionResult.PASS;
@@ -176,6 +213,7 @@ public class PotteryBlock extends Block implements EntityBlock {
                     VesselContents contents = pottery.contents(part);
                     boolean lid = pottery.lid(part);
                     String dye = pottery.dye(part);
+                    pottery.dropPlanting(part);
                     pottery.take(part);
                     level.addFreshEntity(new ItemEntity(
                             level, pos.getX() + 0.5, pos.getY() + 1, pos.getZ() + 0.5, PotteryItem.stack(taken, contents, lid, dye)
@@ -183,8 +221,56 @@ public class PotteryBlock extends Block implements EntityBlock {
                 }
                 return InteractionResult.SUCCESS;
             }
+            Planter planter = pottery.planter(part);
+            if (planter != null) {
+                if (!level.isClientSide()) {
+                    Block removed = planter.plant() != null ? planter.plant() : planter.soil();
+                    pottery.setPlanter(part, planter.plant() != null ? new Planter(planter.soil(), null) : null);
+                    ItemStack item = new ItemStack(removed);
+                    if (!player.addItem(item)) {
+                        popResource(level, pos, item);
+                    }
+                }
+                return InteractionResult.SUCCESS;
+            }
             if (level.isClientSide()) {
                 PotteryScreen.open(level, pos, part);
+            }
+            return InteractionResult.SUCCESS;
+        }
+        if (stack.getItem() instanceof BlockItem item && pot != null && !Placement.holding(stack)) {
+            Block offered = item.getBlock();
+            Planter current = pottery.planter(part);
+            Planter next;
+            boolean reroll = false;
+            if (Planter.isSoil(offered)) {
+                if (current != null || !Planter.fits(pottery.get(part)) || pottery.lid(part) || !pottery.contents(part).isEmpty()) {
+                    return InteractionResult.CONSUME;
+                }
+                next = new Planter(offered, null);
+            } else if (Planter.acceptsPlant(pot.size(), offered)) {
+                boolean growsTree = pot.size() == Pottery.Size.LARGE && MiniatureTree.isSapling(offered);
+                reroll = growsTree && current != null && current.plant() == offered;
+                if (current == null || (current.plant() != null && !reroll)) {
+                    return InteractionResult.CONSUME;
+                }
+                MiniatureTree tree = null;
+                if (growsTree && level instanceof net.minecraft.server.level.ServerLevel server) {
+                    tree = MiniatureTree.grow(server, offered, current.tree());
+                    if (tree == null) {
+                        return InteractionResult.CONSUME;
+                    }
+                }
+                next = new Planter(current.soil(), offered, tree);
+            } else {
+                return current == null ? InteractionResult.PASS : InteractionResult.CONSUME;
+            }
+            if (!level.isClientSide()) {
+                pottery.setPlanter(part, next);
+                if (!reroll && !player.hasInfiniteMaterials()) {
+                    stack.shrink(1);
+                }
+                level.playSound(null, pos, offered.defaultBlockState().getSoundType().getPlaceSound(), SoundSource.BLOCKS, 1, 1);
             }
             return InteractionResult.SUCCESS;
         }
@@ -203,7 +289,7 @@ public class PotteryBlock extends Block implements EntityBlock {
             return;
         }
         Pottery pot = pottery.get(part);
-        if (pot == null || pottery.lid(part) || PotteryItem.lid(stack)) {
+        if (pot == null || pottery.planter(part) != null || pottery.lid(part) || PotteryItem.lid(stack)) {
             return;
         }
         Pottery.Info info = pot.classify();
@@ -220,7 +306,7 @@ public class PotteryBlock extends Block implements EntityBlock {
         pottery.setContents(part, VesselContents.of(held.fluid(), storedAmount + moved));
         int left = held.amount() - moved;
         VesselContents remainder = left > 0 ? VesselContents.of(held.fluid(), left) : VesselContents.EMPTY;
-        CustomData.update(DataComponents.CUSTOM_DATA, stack, remainder::write);
+        PotteryItem.setContents(stack, remainder);
         held.fluid().getPickupSound().ifPresent(sound ->
                 level.playSound(null, pos, sound, SoundSource.BLOCKS, 1.0F, 1.0F));
     }
@@ -228,6 +314,9 @@ public class PotteryBlock extends Block implements EntityBlock {
     private static VoxelShape occupied(BlockGetter level, BlockPos pos) {
         if (!(level.getBlockEntity(pos) instanceof PotteryBlockEntity pottery)) {
             return Shapes.empty();
+        }
+        if (pottery.hasLargePot()) {
+            return Shapes.block();
         }
         int mask = 0;
         for (int index = 0; index < PotteryBlockEntity.SLOTS; index++) {

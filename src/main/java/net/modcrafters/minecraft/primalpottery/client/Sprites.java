@@ -14,25 +14,29 @@ import net.modcrafters.minecraft.primalpottery.Ids;
 import org.jspecify.annotations.Nullable;
 
 public final class Sprites {
+    private static final Identifier FIRED_CLAY = Ids.of("block/fired_clay");
+    private static final Identifier DYED_CLAY = Ids.of("block/dyed_clay");
+
     private Sprites() {
     }
 
     public static TextureAtlasSprite get(Mesh.Texture texture) {
-        String path = switch (texture) {
-            case PLANKS -> "block/oak_planks";
-            case STONE -> "block/stone";
-            case LOG -> "block/oak_log";
-            case CLAY -> "block/red_terracotta";
-        };
-        return sprite(Ids.of("minecraft", path));
+        return sprite(switch (texture) {
+            case PLANKS -> Ids.of("minecraft", "block/oak_planks");
+            case STONE -> Ids.of("minecraft", "block/stone");
+            case LOG -> Ids.of("minecraft", "block/oak_log");
+            case FIRED_CLAY -> FIRED_CLAY;
+            case CLAY -> Ids.of("minecraft", "block/terracotta");
+            case MOSS -> Ids.of("minecraft", "block/moss_block");
+            case DIRT -> Ids.of("minecraft", "block/dirt");
+            case GRASS -> Ids.of("minecraft", "block/grass_block_top");
+            case SAND -> Ids.of("minecraft", "block/sand");
+        });
     }
 
-    /** White concrete for a known dye, so a vertex tint stays bright. Fired clay with no dye stays red terracotta. */
+    /** Both fired finishes share the same grain. Neutral slip takes the selected dye tint. */
     public static Identifier clayTexture(@Nullable String dye) {
-        if (dye != null && vanillaDye(dye)) {
-            return Ids.of("minecraft", "block/white_concrete");
-        }
-        return Ids.of("minecraft", "block/red_terracotta");
+        return dye != null && vanillaDye(dye) ? DYED_CLAY : FIRED_CLAY;
     }
 
     /** Unfired clay. The pottery shape uses this instead of terracotta. */
@@ -169,12 +173,20 @@ public final class Sprites {
     private static void write(Mesh mesh, @Nullable TextureAtlasSprite forced, VertexConsumer buffer, PoseStack.Pose pose, int light, int red, int green, int blue, int alpha, boolean shade) {
         for (Mesh.Quad quad : mesh.quads()) {
             TextureAtlasSprite sprite = forced == null ? get(quad.texture) : forced;
-            float face = shade ? faceShade(quad.nx, quad.ny, quad.nz) : 1.0F;
-            int shadedRed = (int) (red * face);
-            int shadedGreen = (int) (green * face);
-            int shadedBlue = (int) (blue * face);
+            float[] normals = quad.cornerNormals;
+            float flatShade = shade && normals == null ? faceShade(quad.nx, quad.ny, quad.nz) : 1.0F;
             for (int vertex = 0; vertex < 4; vertex++) {
-                put(buffer, pose, quad.x[vertex], quad.y[vertex], quad.z[vertex], sampleU(sprite, quad.u[vertex]), sampleV(sprite, quad.v[vertex]), light, shadedRed, shadedGreen, shadedBlue, alpha, quad.nx, quad.ny, quad.nz);
+                int i = 3 * vertex;
+                float nx = normals == null ? quad.nx : normals[i];
+                float ny = normals == null ? quad.ny : normals[i + 1];
+                float nz = normals == null ? quad.nz : normals[i + 2];
+                // Blend the vanilla axis brightnesses for flat-lit inventory icons.
+                float brightness = shade && normals != null
+                        ? nx * nx * 0.6F + nz * nz * 0.8F + ny * ny * (ny > 0 ? 1.0F : 0.5F)
+                        : flatShade;
+                put(buffer, pose, quad.x[vertex], quad.y[vertex], quad.z[vertex],
+                        sampleU(sprite, quad.u[vertex]), sampleV(sprite, quad.v[vertex]), light,
+                        (int) (red * brightness), (int) (green * brightness), (int) (blue * brightness), alpha, nx, ny, nz);
             }
         }
     }
@@ -191,6 +203,10 @@ public final class Sprites {
             return 0.8F;
         }
         return 0.6F;
+    }
+
+    public static void drawTinted(Mesh mesh, VertexConsumer buffer, PoseStack.Pose pose, int light, int color) {
+        write(mesh, null, buffer, pose, light, (color >> 16) & 255, (color >> 8) & 255, color & 255, 255, false);
     }
 
     public static void drawFluid(Mesh mesh, VertexConsumer buffer, PoseStack.Pose pose, int light, TextureAtlasSprite sprite, int color) {

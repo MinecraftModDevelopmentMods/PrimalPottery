@@ -13,6 +13,8 @@ public final class WheelRenderer implements BlockEntityRenderer<PotteryWheelBloc
 //?} else {
 /*public final class WheelRenderer implements BlockEntityRenderer<PotteryWheelBlockEntity> {
 *///?}
+    static final double TABLE_TOP = 24;
+    static final double WHEEL_TOP = 28;
     private static final Mesh STAND = stand();
     private static final Mesh SPINNING = spinning();
 
@@ -36,6 +38,7 @@ public final class WheelRenderer implements BlockEntityRenderer<PotteryWheelBloc
         state.progress = blockEntity.clayProgress();
         state.template = blockEntity.template();
         state.start = blockEntity.start();
+        state.target = state.hasClay ? blockEntity.formed() : null;
     }
 
     @Override
@@ -48,7 +51,7 @@ public final class WheelRenderer implements BlockEntityRenderer<PotteryWheelBloc
         var renderType = net.minecraft.client.renderer.rendertype.RenderTypes.entitySolid(Sprites.blocks());
         poseStack.pushPose();
         poseStack.scale(1 / 32.0F, 1 / 32.0F, 1 / 32.0F);
-        Mesh pattern = state.template == null ? null : pattern(state.template);
+        Mesh pattern = state.template == null ? null : pattern(state.template, state.angle);
         collector.submitCustomGeometry(poseStack, renderType, (pose, buffer) -> {
             Sprites.draw(STAND, buffer, pose, state.lightCoords);
             if (pattern != null) {
@@ -58,7 +61,7 @@ public final class WheelRenderer implements BlockEntityRenderer<PotteryWheelBloc
         poseStack.translate(16, 0, 16);
         poseStack.rotate(Axis.YP, -state.angle);
         poseStack.translate(-16, 0, -16);
-        Mesh clay = state.hasClay ? clay(Pottery.shaped(state.start, Pottery.formed(state.template), state.progress)) : null;
+        Mesh clay = state.hasClay ? clay(Pottery.shaped(state.start, state.target, state.progress)) : null;
         collector.submitCustomGeometry(poseStack, renderType, (pose, buffer) -> {
             Sprites.draw(SPINNING, buffer, pose, state.lightCoords);
             if (clay != null) {
@@ -79,6 +82,7 @@ public final class WheelRenderer implements BlockEntityRenderer<PotteryWheelBloc
         public float progress;
         public Pottery template;
         public Pottery start;
+        public Pottery target;
     }
     //?} else {
     /*@Override
@@ -96,7 +100,7 @@ public final class WheelRenderer implements BlockEntityRenderer<PotteryWheelBloc
         var pose = poseStack.last();
         Sprites.draw(STAND, buffer, pose, light);
         if (blockEntity.template() != null) {
-            Sprites.draw(pattern(blockEntity.template()), buffer, pose, light);
+            Sprites.draw(pattern(blockEntity.template(), blockEntity.angle()), buffer, pose, light);
         }
         poseStack.pushPose();
         poseStack.translate(16, 0, 16);
@@ -142,15 +146,15 @@ public final class WheelRenderer implements BlockEntityRenderer<PotteryWheelBloc
         return mesh;
     }
 
-    private static Mesh pattern(Pottery pottery) {
+    static Mesh pattern(Pottery pottery, float angle) {
         Mesh mesh = new Mesh();
-        mesh.edgeBoards(30, 24, 2, pottery.discs(), Mesh.Texture.PLANKS);
+        mesh.edgeBoards(TABLE_TOP, WHEEL_TOP, pottery.discs(), angle, Mesh.Texture.PLANKS);
         return mesh;
     }
 
-    private static Mesh clay(Pottery pottery) {
+    static Mesh clay(Pottery pottery) {
         Mesh mesh = new Mesh();
-        mesh.vessel(16, 28, 16, pottery.discs(), Mesh.Texture.CLAY);
+        mesh.vessel(16, WHEEL_TOP, 16, pottery.discs(), Mesh.Texture.CLAY);
         mesh.fitSprite();
         return mesh;
     }

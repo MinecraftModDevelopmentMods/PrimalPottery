@@ -154,7 +154,7 @@ public final class PrimalPotteryNeoForgeClient {
 
     private static void renderers(EntityRenderersEvent.RegisterRenderers event) {
         event.registerBlockEntityRenderer(ModBlockEntities.WHEEL, context -> new WheelRenderer());
-        event.registerBlockEntityRenderer(ModBlockEntities.POTTERY, context -> new PotteryRenderer());
+        event.registerBlockEntityRenderer(ModBlockEntities.POTTERY, PotteryRenderer::new);
     }
 
     //? if >=26.1 {

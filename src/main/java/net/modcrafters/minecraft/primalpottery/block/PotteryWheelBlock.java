@@ -210,7 +210,7 @@ public class PotteryWheelBlock extends Block implements EntityBlock {
             return InteractionResult.SUCCESS;
         }
         if (part == PotteryWheelBlockEntity.TABLE) {
-            if (stack.is(ModItems.BLUEPRINT)) {
+            if (ModItems.isBlueprint(stack)) {
                 return installTemplate(level, player, hand, stack, wheel);
             }
             if (stack.isEmpty()) {
@@ -225,12 +225,17 @@ public class PotteryWheelBlock extends Block implements EntityBlock {
             wheel.takeClay(player);
             return InteractionResult.SUCCESS;
         }
-        Pottery start = acceptedStart(stack);
-        if (start == null && !stack.is(Items.CLAY_BALL)) {
+        Pottery.Size size = wheel.formed().size();
+        Pottery start = RawPotteryItem.wheelProfile(stack);
+        if (start == null && !stack.is(size == Pottery.Size.LARGE ? Items.CLAY : Items.CLAY_BALL)) {
+            // A clay block offered to a small wheel should stay in the player's hand.
+            return stack.is(Items.CLAY) ? InteractionResult.SUCCESS : InteractionResult.PASS;
+        }
+        if (start != null && start.size() != size) {
             return InteractionResult.PASS;
         }
         if (!level.isClientSide()) {
-            wheel.startClay(stack.is(Items.CLAY_BALL) ? null : start);
+            wheel.startClay(start);
             if (player != null && !player.hasInfiniteMaterials()) {
                 stack.shrink(1);
             }
@@ -272,13 +277,5 @@ public class PotteryWheelBlock extends Block implements EntityBlock {
             player.setItemInHand(hand, wheel.removeTemplate());
         }
         return InteractionResult.SUCCESS;
-    }
-
-    /** A clay ball, or the profile of undyed raw pottery. Null when the stack cannot start a piece. */
-    private static @Nullable Pottery acceptedStart(ItemStack stack) {
-        if (stack.is(Items.CLAY_BALL)) {
-            return null;
-        }
-        return RawPotteryItem.wheelProfile(stack);
     }
 }

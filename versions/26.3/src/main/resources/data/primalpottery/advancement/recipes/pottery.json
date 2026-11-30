@@ -16,6 +16,7 @@
     "recipes": [
       "primalpottery:pottery_wheel",
       "primalpottery:raw_pottery_template",
+      "primalpottery:large_raw_pottery_template",
       "primalpottery:paint_pottery",
       "primalpottery:fire_pottery"
     ]

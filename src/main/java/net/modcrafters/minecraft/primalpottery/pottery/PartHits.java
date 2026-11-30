@@ -45,6 +45,11 @@ public final class PartHits {
         return z < 0.5 ? 1 : 2;
     }
 
+    public static int quadrant(BlockPos pos, Vec3 hit, Direction face) {
+        // On a shared side face the exact half-block coordinate belongs to both slots.
+        return quadrant(pos, hit.add(-face.getStepX() * 1.0e-6, 0, -face.getStepZ() * 1.0e-6));
+    }
+
     public static int beside(int part, Direction direction) {
         return switch (part) {
             case 0 -> direction == Direction.EAST ? 1 : direction == Direction.SOUTH ? 3 : -1;

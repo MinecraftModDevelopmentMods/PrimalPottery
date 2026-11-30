@@ -12,6 +12,7 @@ import net.modcrafters.minecraft.primalpottery.block.ModBlocks;
 import net.modcrafters.minecraft.primalpottery.block.PotteryBlockEntity;
 import net.modcrafters.minecraft.primalpottery.block.PotteryWheelBlock;
 import net.modcrafters.minecraft.primalpottery.item.ModItems;
+import net.modcrafters.minecraft.primalpottery.item.PotteryItem;
 import org.jspecify.annotations.Nullable;
 
 public final class Placement {
@@ -27,26 +28,27 @@ public final class Placement {
         if (player == null || !player.getMainHandItem().is(ModItems.POTTERY)) {
             return null;
         }
+        Pottery.Size size = PotteryItem.read(player.getMainHandItem()).size();
         if (state.is(ModBlocks.POTTERY)) {
             if (!(level.getBlockEntity(pos) instanceof PotteryBlockEntity pottery)) {
                 return null;
             }
             int part = destination(
                     pottery,
-                    PartHits.quadrant(pos, hit.getLocation()),
+                    PartHits.quadrant(pos, hit.getLocation(), hit.getDirection()),
                     player.isShiftKeyDown(),
-                    hit.getDirection()
+                    hit.getDirection(), size
             );
             if (part < 0) {
                 return null;
             }
-            return PotteryBlockEntity.box(part).move(pos);
+            return PotteryBlockEntity.box(part, size).move(pos);
         }
         if (hit.getDirection() != Direction.UP) {
             return null;
         }
         BlockPos above = pos.above();
-        return PotteryBlockEntity.box(PartHits.quadrant(pos, hit.getLocation())).move(above);
+        return PotteryBlockEntity.box(PartHits.quadrant(pos, hit.getLocation()), size).move(above);
     }
 
     public static Vec3 reachEnd(Player player) {
@@ -59,8 +61,15 @@ public final class Placement {
     }
 
     public static int destination(PotteryBlockEntity pottery, int part, boolean sneak, Direction face) {
-        if (part < 0 || part >= PotteryBlockEntity.SLOTS) {
+        return destination(pottery, part, sneak, face, Pottery.Size.SMALL);
+    }
+
+    public static int destination(PotteryBlockEntity pottery, int part, boolean sneak, Direction face, Pottery.Size size) {
+        if (part < 0 || part >= PotteryBlockEntity.SLOTS || pottery.hasLargePot()) {
             return -1;
+        }
+        if (size == Pottery.Size.LARGE) {
+            return pottery.isEmpty() ? 0 : -1;
         }
         if (!sneak) {
             return pottery.get(part) == null ? part : -1;

@@ -101,6 +101,7 @@ public final class PotteryGameTests {
         PotteryWheelBlockEntity wheel = helper.getBlockEntity(wheelPos, PotteryWheelBlockEntity.class);
 
         checkTemplateCycle(helper, player);
+        checkLargeTemplate(helper, player, wheelPos);
         installedTemplate(helper, player, wheelPos);
 
         aim(player, partCenter(helper, wheelPos, PotteryWheelBlockEntity.BIG_WHEEL));
@@ -240,6 +241,56 @@ public final class PotteryGameTests {
         holdStack(player, ItemStack.EMPTY);
     }
 
+    private static void checkLargeTemplate(GameTestHelper helper, Player player, BlockPos wheelPos) {
+        Pottery profile = TemplateItem.fresh(Pottery.Size.LARGE);
+        var recipes = helper.getLevel().recipeAccess();
+        CraftingInput clay = CraftingInput.of(2, 1, List.of(new ItemStack(Items.CLAY), new ItemStack(Items.STICK)));
+        ItemStack blank = recipes.getRecipeFor(RecipeType.CRAFTING, clay, helper.getLevel()).orElseThrow().value().assemble(clay);
+        helper.assertTrue(blank.is(ModItems.LARGE_RAW_TEMPLATE), "large template recipe");
+        holdStack(player, blank);
+        TemplateSync.apply(player, true, profile.discs());
+        helper.assertTrue(player.getMainHandItem().is(ModItems.LARGE_BLUEPRINT), "large blank stamped a small blueprint");
+        CraftingInput clear = CraftingInput.of(1, 1, List.of(player.getMainHandItem()));
+        helper.assertTrue(recipes.getRecipeFor(RecipeType.CRAFTING, clear, helper.getLevel()).orElseThrow().value().assemble(clear)
+                .is(ModItems.LARGE_RAW_TEMPLATE), "reset lost the large blank");
+        PotteryWheelBlockEntity wheel = helper.getBlockEntity(wheelPos, PotteryWheelBlockEntity.class);
+        aim(player, partCenter(helper, wheelPos, PotteryWheelBlockEntity.TABLE));
+        helper.useBlock(wheelPos, player);
+        helper.assertTrue(wheel.formed().size() == Pottery.Size.LARGE, "large blueprint did not install");
+        var snapshot = wheel.getUpdateTag(helper.getLevel().registryAccess());
+        var loaded = new PotteryWheelBlockEntity(helper.absolutePos(wheelPos), wheel.getBlockState());
+        loaded.loadCustomOnly(TagValueInput.create(ProblemReporter.DISCARDING, helper.getLevel().registryAccess(), snapshot));
+        helper.assertTrue(loaded.templateItem().is(ModItems.LARGE_BLUEPRINT), "large blueprint lost its size on reload");
+        offer(helper, player, wheelPos, new ItemStack(Items.CLAY_BALL));
+        helper.assertFalse(wheel.hasClay(), "large blueprint accepted a clay ball");
+        offer(helper, player, wheelPos, RawPotteryItem.stack(Pottery.jug()));
+        helper.assertFalse(wheel.hasClay(), "small raw pot became a large blank");
+        offer(helper, player, wheelPos, new ItemStack(Items.CLAY));
+        helper.assertTrue(wheel.hasClay(), "clay block did not start a large pot");
+        wheel.removeTemplate();
+        helper.assertTrue(PotteryItem.read(wheel.removeForming()).size() == Pottery.Size.LARGE, "removing blueprint changed the clay size");
+        offer(helper, player, wheelPos, new ItemStack(Items.CLAY));
+        helper.assertFalse(wheel.hasClay(), "small wheel accepted a clay block");
+
+        BlockPos floor = new BlockPos(3, 1, 1);
+        BlockPos pos = floor.above();
+        helper.setBlock(floor, Blocks.STONE);
+        hold(player, profile);
+        clickOn(helper, player, floor, topPoint(floor, 2), Direction.UP);
+        PotteryBlockEntity placed = helper.getBlockEntity(pos, PotteryBlockEntity.class);
+        helper.assertTrue(placed.hasLargePot(), "large pot placed off center");
+        helper.assertValueEqual(helper.getBlockState(pos).getCollisionShape(helper.getLevel(), helper.absolutePos(pos)).bounds(),
+                PotteryBlockEntity.FULL_BLOCK, "large collision");
+        helper.assertFalse(placed.put(3, jug(), VesselContents.EMPTY, false), "small pot shared the full block");
+        holdStack(player, ItemStack.EMPTY);
+        player.setShiftKeyDown(true);
+        useItemOn(helper, player, pos, slotPoint(pos, 3), Direction.UP);
+        helper.assertBlockNotPresent(ModBlocks.POTTERY, pos);
+        ItemStack recovered = potteryItemNear(helper, pos);
+        helper.assertTrue(PotteryItem.read(recovered).size() == Pottery.Size.LARGE, "large pickup lost its size");
+        player.setShiftKeyDown(false);
+    }
+
     private static void checkTemplateCycle(GameTestHelper helper, Player player) {
         ItemStack raw = new ItemStack(ModItems.RAW_TEMPLATE);
         player.setItemInHand(InteractionHand.MAIN_HAND, raw);
@@ -254,7 +305,7 @@ public final class PotteryGameTests {
         var tooltip = blueprint.getTooltipLines(Item.TooltipContext.EMPTY, player, TooltipFlag.Default.NORMAL);
         helper.assertTrue(tooltip.contains(Component.translatable("tooltip.primalpottery.type",
                 Component.translatable("pottery.primalpottery.type.jug"))), "blueprint is missing its jug tooltip");
-        helper.assertTrue(tooltip.contains(Component.translatable("tooltip.primalpottery.capacity", 3)),
+        helper.assertTrue(tooltip.contains(Component.translatable("tooltip.primalpottery.capacity", 2)),
                 "blueprint is missing its capacity tooltip");
 
         var recipes = helper.getLevel().recipeAccess();
@@ -384,14 +435,19 @@ public final class PotteryGameTests {
 
         server.setGameMode(GameType.SURVIVAL);
         Pottery returned = new Pottery(List.of(new PotteryDisc(1, 2, 0)));
-        ItemStack raw = RawPotteryItem.stack(returned);
+        ItemStack raw = RawPotteryItem.stack(returned).copyWithCount(3);
         offer(helper, player, wheelPos, raw);
-        helper.assertTrue(raw.isEmpty(), "raw pottery was not consumed");
+        helper.assertValueEqual(raw.getCount(), 2, "reshaping consumes one raw pot");
         helper.assertValueEqual(wheel.start().discs(), returned.discs(), "returned start");
         take(helper, player, wheelPos);
         discardPottery(helper);
 
         ItemStack blue = RawPotteryItem.stack(returned, "blue");
+        ItemStack legacyLarge = RawPotteryItem.stack(TemplateItem.fresh(Pottery.Size.LARGE), "blue");
+        ItemStack migrated = legacyLarge.copy();
+        migrated.set(DataComponents.MAX_STACK_SIZE, 1);
+        migrated.inventoryTick(helper.getLevel(), player, net.minecraft.world.entity.EquipmentSlot.MAINHAND);
+        helper.assertTrue(ItemStack.isSameItemSameComponents(legacyLarge, migrated), "old dyed large pot stacks with new ones");
         offer(helper, player, wheelPos, blue);
         helper.assertFalse(wheel.hasClay(), "dyed raw started the wheel");
         helper.assertValueEqual(blue.getCount(), 1, "dyed raw count");
@@ -501,6 +557,7 @@ public final class PotteryGameTests {
         helper.assertTrue(fire.getSerializer() == FirePotteryRecipe.SERIALIZER, "fire serializer");
         helper.assertTrue(recipes.getRecipeFor(RecipeType.SMELTING, new SingleRecipeInput(new ItemStack(ModItems.POTTERY)), helper.getLevel()).isEmpty(), "fired pottery smelts");
         ItemStack smelted = fire.assemble(new SingleRecipeInput(painted));
+        helper.assertValueEqual(smelted.getMaxStackSize(), 16, "small fired pottery stack limit");
         helper.assertTrue(smelted.is(ModItems.POTTERY), "smelted item");
         helper.assertValueEqual(PotteryItem.read(smelted).discs(), profile.discs(), "smelted discs");
         helper.assertValueEqual(PotteryItem.dye(smelted), "blue", "smelted dye");
@@ -637,8 +694,154 @@ public final class PotteryGameTests {
         player.setPos(player.getX() + eye.x - actual.x, player.getY() + eye.y - actual.y, player.getZ() + eye.z - actual.z);
     }
 
+    private static void checkPlanters(GameTestHelper helper, Player player) {
+        BlockPos pos = new BlockPos(3, 2, 8);
+        helper.setBlock(pos, ModBlocks.POTTERY);
+        PotteryBlockEntity pots = helper.getBlockEntity(pos, PotteryBlockEntity.class);
+        Pottery exact = new Pottery(List.of(new PotteryDisc(15, 8, 3), new PotteryDisc(1, 8)));
+        Pottery smaller = new Pottery(List.of(new PotteryDisc(15, 8, 2.994), new PotteryDisc(1, 8)));
+        helper.assertValueEqual(exact.classify().volume(), 250, "planter threshold");
+        pots.put(0, exact, VesselContents.EMPTY, false);
+        ServerPlayer server = (ServerPlayer) player;
+        server.setGameMode(GameType.SURVIVAL);
+        holdStack(player, new ItemStack(Items.DIRT, 2));
+        Vec3 target = helper.absoluteVec(slotPoint(pos, 0));
+        placeEyes(player, target.add(4, 1, 0));
+        player.lookAt(net.minecraft.commands.arguments.EntityAnchorArgument.Anchor.EYES, target);
+        BlockHitResult hit = (BlockHitResult) player.pick(player.blockInteractionRange(), 1, false);
+        helper.assertValueEqual(hit.getBlockPos(), helper.absolutePos(pos), "distant planter pick");
+        helper.assertValueEqual(hit.getDirection(), Direction.EAST, "exposed face beside the empty slot");
+        server.gameMode.useItemOn(server, helper.getLevel(), player.getMainHandItem(), InteractionHand.MAIN_HAND, hit);
+        helper.assertTrue(pots.planter(0) != null && pots.planter(0).soil() == Blocks.DIRT, "dirt missed the far pot");
+        helper.assertBlockPresent(Blocks.AIR, pos.east());
+        helper.assertValueEqual(player.getMainHandItem().getCount(), 1, "dirt cost");
+        pots.put(1, smaller, VesselContents.EMPTY, false);
+        pots.put(2, exact, VesselContents.EMPTY, true);
+        pots.put(3, exact, VesselContents.of(Fluids.WATER, 5), false);
+        for (int slot = 1; slot < 4; slot++) {
+            useItemOn(helper, player, pos, slotPoint(pos, slot), Direction.UP);
+            helper.assertTrue(pots.planter(slot) == null, "ineligible slot accepted dirt");
+        }
+        helper.assertValueEqual(player.getMainHandItem().getCount(), 1, "rejected dirt consumed");
+        holdStack(player, new ItemStack(Items.SUNFLOWER));
+        useItemOn(helper, player, pos, slotPoint(pos, 0), Direction.UP);
+        helper.assertTrue(pots.planter(0).plant() == null && player.getMainHandItem().is(Items.SUNFLOWER), "rejected tall flower");
+        holdStack(player, new ItemStack(Items.POPPY, 2));
+        useItemOn(helper, player, pos, slotPoint(pos, 0), Direction.UP);
+        useItemOn(helper, player, pos, slotPoint(pos, 0), Direction.UP);
+        helper.assertTrue(pots.planter(0).plant() == Blocks.POPPY, "missing flower");
+        helper.assertValueEqual(player.getMainHandItem().getCount(), 1, "flower cost");
+        var saved = pots.getUpdateTag(helper.getLevel().registryAccess());
+        var loaded = new PotteryBlockEntity(helper.absolutePos(pos), pots.getBlockState());
+        loaded.loadCustomOnly(TagValueInput.create(ProblemReporter.DISCARDING, helper.getLevel().registryAccess(), saved));
+        helper.assertValueEqual(loaded.planter(0), pots.planter(0), "planter tracking and persistence");
+        holdStack(player, PotteryItem.stack(exact, VesselContents.of(Fluids.WATER, 5)));
+        useItemOn(helper, player, pos, slotPoint(pos, 0), Direction.UP);
+        assertFluid(helper, player.getMainHandItem(), Fluids.WATER, 5, "pour into planter");
+        holdStack(player, ItemStack.EMPTY);
+        useItemOn(helper, player, pos, slotPoint(pos, 0), Direction.UP);
+        helper.assertTrue(pots.planter(0).plant() == null, "empty hand did not lift flower");
+        holdStack(player, ItemStack.EMPTY);
+        useItemOn(helper, player, pos, slotPoint(pos, 0), Direction.UP);
+        helper.assertTrue(pots.planter(0) == null, "empty hand did not lift soil");
+        holdStack(player, new ItemStack(Items.GRASS_BLOCK));
+        useItemOn(helper, player, pos, slotPoint(pos, 0), Direction.UP);
+        holdStack(player, new ItemStack(Items.SHORT_GRASS));
+        useItemOn(helper, player, pos, slotPoint(pos, 0), Direction.UP);
+        saved = pots.getUpdateTag(helper.getLevel().registryAccess());
+        loaded.loadCustomOnly(TagValueInput.create(ProblemReporter.DISCARDING, helper.getLevel().registryAccess(), saved));
+        helper.assertTrue(loaded.planter(0) != null && loaded.planter(0).soil() == Blocks.GRASS_BLOCK
+                && loaded.planter(0).plant() == Blocks.SHORT_GRASS, "grass block and short grass after reload");
+        server.setGameMode(GameType.CREATIVE);
+        Vec3 planted = helper.absoluteVec(slotPoint(pos, 0));
+        placeEyes(player, planted.add(0, 2, 0));
+        player.lookAt(net.minecraft.commands.arguments.EntityAnchorArgument.Anchor.EYES, planted);
+        server.connection.handlePickItemFromBlock(new net.minecraft.network.protocol.game.ServerboundPickItemFromBlockPacket(helper.absolutePos(pos), true));
+        ItemStack cloned = player.getMainHandItem();
+        helper.assertValueEqual(PotteryItem.planter(cloned), pots.planter(0), "picked grass planter");
+        helper.assertValueEqual(cloned.getMaxStackSize(), 1, "planted pottery stack limit");
+        BlockPos cloneFloor = pos.east(2).below();
+        helper.setBlock(cloneFloor, Blocks.STONE);
+        useItemOn(helper, player, cloneFloor, topPoint(cloneFloor, 2), Direction.UP);
+        PotteryBlockEntity copy = helper.getBlockEntity(cloneFloor.above(), PotteryBlockEntity.class);
+        helper.assertValueEqual(copy.planter(2), pots.planter(0), "placed planter clone");
+        helper.assertTrue(copy.get(0) == null && copy.get(1) == null && copy.get(3) == null, "pick copied adjacent pots");
+        helper.setBlock(cloneFloor.above(), Blocks.AIR);
+        server.setGameMode(GameType.SURVIVAL);
+        holdStack(player, ItemStack.EMPTY);
+        useItemOn(helper, player, pos, slotPoint(pos, 0), Direction.UP);
+        holdStack(player, ItemStack.EMPTY);
+        useItemOn(helper, player, pos, slotPoint(pos, 0), Direction.UP);
+        server.setGameMode(GameType.CREATIVE);
+        holdStack(player, ItemStack.EMPTY);
+        player.setItemInHand(InteractionHand.OFF_HAND, new ItemStack(Items.SAND));
+        useItemOn(helper, player, pos, slotPoint(pos, 0), Direction.UP);
+        helper.assertTrue(pots.planter(0).soil() == Blocks.SAND && player.getOffhandItem().is(Items.SAND), "creative offhand sand");
+        player.setItemInHand(InteractionHand.OFF_HAND, ItemStack.EMPTY);
+        holdStack(player, new ItemStack(Items.CACTUS));
+        useItemOn(helper, player, pos, slotPoint(pos, 0), Direction.UP);
+        helper.assertTrue(pots.planter(0).plant() == Blocks.CACTUS, "sand cactus");
+        helper.setBlock(pos, Blocks.AIR);
+        helper.setBlock(pos, ModBlocks.POTTERY);
+        pots = helper.getBlockEntity(pos, PotteryBlockEntity.class);
+        pots.put(0, TemplateItem.fresh(Pottery.Size.LARGE), VesselContents.EMPTY, false);
+        holdStack(player, new ItemStack(Items.SAND));
+        useItemOn(helper, player, pos, slotPoint(pos, 0), Direction.UP);
+        helper.assertTrue(pots.planter(0).soil() == Blocks.SAND, "large vessel rejected sand");
+        for (var flower : List.of(Blocks.SUNFLOWER, Blocks.ROSE_BUSH)) {
+            holdStack(player, new ItemStack(flower));
+            useItemOn(helper, player, pos, slotPoint(pos, 0), Direction.UP);
+            helper.assertTrue(pots.planter(0).plant() == flower, "large pot rejected tall flower");
+            holdStack(player, ItemStack.EMPTY);
+            useItemOn(helper, player, pos, slotPoint(pos, 0), Direction.UP);
+        }
+        server.setGameMode(GameType.SURVIVAL);
+        for (var sapling : List.of(Blocks.OAK_SAPLING, Blocks.MANGROVE_PROPAGULE, Blocks.DARK_OAK_SAPLING,
+                Blocks.ACACIA_SAPLING, Blocks.CHERRY_SAPLING, Blocks.AZALEA, Blocks.PALE_OAK_SAPLING, Blocks.POPLAR_SAPLING)) {
+            holdStack(player, new ItemStack(sapling, 2));
+            useItemOn(helper, player, pos, slotPoint(pos, 0), Direction.UP);
+            var tree = pots.planter(0).tree();
+            helper.assertTrue(tree != null && tree.voxels().size() > 10, "missing generated tree for " + sapling);
+            helper.assertTrue(tree.voxels().values().stream().anyMatch(state -> state.is(net.minecraft.tags.BlockTags.LOGS)),
+                    "missing trunk for " + sapling);
+            helper.assertValueEqual(player.getMainHandItem().getCount(), 1, "initial planting cost");
+            if (sapling == Blocks.OAK_SAPLING) {
+                holdStack(player, new ItemStack(Items.BIRCH_SAPLING));
+                useItemOn(helper, player, pos, slotPoint(pos, 0), Direction.UP);
+                helper.assertTrue(pots.planter(0).tree() == tree && player.getMainHandItem().is(Items.BIRCH_SAPLING),
+                        "a different sapling changed the tree or was consumed");
+                holdStack(player, new ItemStack(Items.OAK_SAPLING));
+                for (int click = 0; click < 2; click++) {
+                    useItemOn(helper, player, pos, slotPoint(pos, 0), Direction.UP);
+                    var replacement = pots.planter(0).tree();
+                    helper.assertTrue(replacement != null && !replacement.voxels().equals(tree.voxels()), "tree did not reroll");
+                    helper.assertTrue(player.getMainHandItem().is(Items.OAK_SAPLING)
+                            && player.getMainHandItem().getCount() == 1, "reroll consumed the sapling");
+                    tree = replacement;
+                }
+                loaded.loadCustomOnly(TagValueInput.create(ProblemReporter.DISCARDING, helper.getLevel().registryAccess(),
+                        pots.saveCustomOnly(helper.getLevel().registryAccess())));
+                helper.assertValueEqual(loaded.planter(0).tree().voxels(), tree.voxels(), "rerolled tree after world save");
+            }
+            loaded.loadCustomOnly(TagValueInput.create(ProblemReporter.DISCARDING, helper.getLevel().registryAccess(),
+                    pots.getUpdateTag(helper.getLevel().registryAccess())));
+            helper.assertValueEqual(loaded.planter(0).tree().voxels(), tree.voxels(), "miniature tree snapshot");
+            holdStack(player, ItemStack.EMPTY);
+            useItemOn(helper, player, pos, slotPoint(pos, 0), Direction.UP);
+            helper.assertTrue(pots.planter(0).tree() == null, "tree remained after uprooting");
+        }
+        server.setGameMode(GameType.CREATIVE);
+        Pottery narrow = new Pottery(Pottery.Size.LARGE, List.of(new PotteryDisc(31, 10, 6.99), new PotteryDisc(1, 10)));
+        helper.assertTrue(!net.modcrafters.minecraft.primalpottery.pottery.Planter.fits(narrow), "large planter below 1000 mL");
+        Pottery exactLarge = new Pottery(Pottery.Size.LARGE, List.of(new PotteryDisc(31, 10, 7), new PotteryDisc(1, 10)));
+        helper.assertTrue(net.modcrafters.minecraft.primalpottery.pottery.Planter.fits(exactLarge), "1000 mL large planter");
+        helper.setBlock(pos, Blocks.AIR);
+        holdStack(player, ItemStack.EMPTY);
+    }
+
     private static void vessels(GameTestHelper helper) {
         Player player = mockPlayer(helper);
+        checkPlanters(helper, player);
         Pottery jug = jug();
         int volume = jug.classify().volume();
         helper.assertTrue(volume > 0, "jug has no volume");
@@ -650,11 +853,30 @@ public final class PotteryGameTests {
 
         BlockPos waterStone = new BlockPos(5, 1, 1);
         BlockPos water = pour(helper, waterStone, Blocks.WATER.defaultBlockState());
-        hold(player, jug);
+        ItemStack emptyStack = PotteryItem.stack(jug).copyWithCount(3);
+        holdStack(player, emptyStack);
         clickThrough(helper, player, waterStone);
         helper.assertBlockState(water, Blocks.WATER.defaultBlockState());
         assertHeld(helper, player, Fluids.WATER, volume, "water source");
         helper.assertTrue(player.getMainHandItem().getCount() == 1, "fill shrank the jug");
+        int remainder = player.getInventory().findSlotMatchingItem(emptyStack);
+        helper.assertTrue(remainder >= 0 && player.getInventory().getItem(remainder).getCount() == 2, "filling changed the other pots");
+        helper.assertValueEqual(player.getMainHandItem().getMaxStackSize(), 1, "filled stack limit");
+        helper.assertTrue(player.getMainHandItem().isBarVisible() && player.getMainHandItem().getBarWidth() == 13
+                && player.getMainHandItem().getBarColor() == 0x3F76E4, "full water inventory gauge");
+        helper.assertFalse(emptyStack.isBarVisible(), "empty pot showed a fill gauge");
+        for (Pottery.Size size : Pottery.Size.values()) {
+            Pottery profile = TemplateItem.fresh(size);
+            ItemStack pot = PotteryItem.stack(profile);
+            int limit = size == Pottery.Size.SMALL ? 16 : 4;
+            var inventory = new net.minecraft.world.SimpleContainer(3);
+            inventory.setItem(0, pot.copyWithCount(limit - 1));
+            inventory.addItem(pot.copyWithCount(2));
+            helper.assertValueEqual(inventory.getItem(0).getCount(), limit, "identical empty pots merged up to limit");
+            helper.assertValueEqual(inventory.getItem(1).getCount(), 1, "stack overflow kept separate");
+            inventory.addItem(PotteryItem.stack(profile, VesselContents.EMPTY, false, "lime"));
+            helper.assertTrue("lime".equals(PotteryItem.dye(inventory.getItem(2))), "different finishes merged");
+        }
         List<Component> waterLines = tooltip(player.getMainHandItem(), player);
         helper.assertTrue(waterLines.contains(Component.translatable("tooltip.primalpottery.capacity", volume)), "water capacity");
         helper.assertTrue(waterLines.contains(Component.translatable("tooltip.primalpottery.contents", PotteryItem.fluidName(Fluids.WATER), volume)), "water amount");
@@ -736,7 +958,7 @@ public final class PotteryGameTests {
         helper.assertBlockPresent(Blocks.BUBBLE_COLUMN, bubblePos);
         helper.assertTrue(PotteryItem.contents(player.getMainHandItem()).isEmpty(), "bubble column filled the jug");
 
-        hold(player, Pottery.wheelShape());
+        hold(player, new Pottery(List.of(new PotteryDisc(2, 3, 0))));
         clickThrough(helper, player, waterStone);
         helper.assertBlockState(water, Blocks.WATER.defaultBlockState());
         helper.assertTrue(PotteryItem.contents(player.getMainHandItem()).isEmpty(), "lump filled");
@@ -822,8 +1044,12 @@ public final class PotteryGameTests {
         helper.assertTrue(PotteryItem.contents(player.getMainHandItem()).isEmpty(), "air use filled");
         helper.assertTrue(player.getMainHandItem().getCount() == 1, "air use consumed the jug");
 
-        hold(player, jug);
+        ItemStack openStack = PotteryItem.stack(jug, VesselContents.EMPTY, false, "purple").copyWithCount(3);
+        holdStack(player, openStack);
         LidSync.apply(player, true, true);
+        helper.assertValueEqual(player.getMainHandItem().getCount(), 1, "put lid on one pot");
+        int openSlot = player.getInventory().findSlotMatchingItem(openStack);
+        helper.assertTrue(openSlot >= 0 && player.getInventory().getItem(openSlot).getCount() == 2, "other pots gained a lid");
         helper.assertTrue(PotteryItem.lid(player.getMainHandItem()), "put lid");
         CompoundTag written = player.getMainHandItem().get(DataComponents.CUSTOM_DATA).copyTag();
         helper.assertTrue(written.contains("lid"), "lid key");
@@ -832,7 +1058,7 @@ public final class PotteryGameTests {
         helper.assertFalse(cleared.contains("lid"), "take lid");
         helper.assertFalse(PotteryItem.lid(player.getMainHandItem()), "lid flag");
 
-        hold(player, Pottery.wheelShape());
+        hold(player, new Pottery(List.of(new PotteryDisc(2, 3, 0))));
         LidSync.apply(player, true, true);
         helper.assertFalse(PotteryItem.lid(player.getMainHandItem()), "lump lid");
 
@@ -870,7 +1096,7 @@ public final class PotteryGameTests {
 
         BlockPos lumpFloor = new BlockPos(12, 1, 6);
         helper.setBlock(lumpFloor, Blocks.STONE);
-        hold(player, Pottery.wheelShape());
+        hold(player, new Pottery(List.of(new PotteryDisc(2, 3, 0))));
         useItemOn(helper, player, lumpFloor, topPoint(lumpFloor, 0), Direction.UP);
         BlockPos lumpPos = lumpFloor.above();
         helper.assertBlockPresent(ModBlocks.POTTERY, lumpPos);
@@ -885,9 +1111,9 @@ public final class PotteryGameTests {
         helper.assertTrue(progress > 0.0F && progress < 1.0F, "destroy progress " + progress);
         assertFootprint(helper, pots, 0, 1);
 
-        Vec3 gap = helper.absoluteVec(new Vec3(pots.getX() + 0.5, pots.getY() + 0.2, pots.getZ() + 0.5));
-        placeEyes(player, gap.add(0, 2, 0));
-        player.lookAt(net.minecraft.commands.arguments.EntityAnchorArgument.Anchor.EYES, gap);
+        Vec3 emptySlot = helper.absoluteVec(slotPoint(pots, 2));
+        placeEyes(player, emptySlot.add(0, 2, 0));
+        player.lookAt(net.minecraft.commands.arguments.EntityAnchorArgument.Anchor.EYES, emptySlot);
         ((ServerPlayer) player).gameMode.destroyBlock(absolute);
         helper.assertTrue(entity.get(0) != null && entity.get(1) != null, "a miss removed a pot");
         helper.assertBlockPresent(ModBlocks.POTTERY, pots);
@@ -1022,7 +1248,7 @@ public final class PotteryGameTests {
     private static Pottery jug() {
         return new Pottery(List.of(
                 new PotteryDisc(1, 4, 1),
-                new PotteryDisc(2, 5, 3),
+                new PotteryDisc(6, 5, 3),
                 new PotteryDisc(1, 5, 0)
         ));
     }
@@ -1086,11 +1312,11 @@ public final class PotteryGameTests {
         CollisionContext context = CollisionContext.empty();
         var shape = state.getShape(helper.getLevel(), absolute, context);
         var collision = state.getCollisionShape(helper.getLevel(), absolute);
+        helper.assertFalse(Shapes.joinIsNotEmpty(shape, collision, BooleanOp.NOT_SAME), "selection differs from occupied slots");
         helper.assertFalse(Shapes.joinIsNotEmpty(collision, state.getCollisionShape(helper.getLevel(), absolute, context),
                 BooleanOp.NOT_SAME), "cached collision differs from occupied slots");
         for (int index = 0; index < PotteryBlockEntity.SLOTS; index++) {
             var box = Shapes.create(PotteryBlockEntity.box(index));
-            helper.assertFalse(Shapes.joinIsNotEmpty(shape, box, BooleanOp.ONLY_SECOND), "outline missing " + index);
             boolean filled = false;
             for (int slot : occupied) {
                 if (slot == index) {
@@ -1116,7 +1342,7 @@ public final class PotteryGameTests {
         player.setShiftKeyDown(false);
         Pottery jug = jug();
         int volume = jug.classify().volume();
-        helper.assertValueEqual(volume, 54, "jug volume");
+        helper.assertTrue(volume >= 40, "test jug must hold the transfer quantities");
 
         BlockPos floor = new BlockPos(1, 1, 10);
         helper.setBlock(floor, Blocks.STONE);
@@ -1148,7 +1374,13 @@ public final class PotteryGameTests {
         assertStored(helper, entity.contents(3), Fluids.WATER, 10, "empty box shift");
 
         holdStack(player, PotteryItem.stack(jug, VesselContents.of(Fluids.LAVA, 20)));
-        useItemOn(helper, player, pots, slotPoint(pots, 0), Direction.UP);
+        Vec3 emptySlot = helper.absoluteVec(slotPoint(pots, 0));
+        placeEyes(player, emptySlot.add(0, 2, 0));
+        player.lookAt(net.minecraft.commands.arguments.EntityAnchorArgument.Anchor.EYES, emptySlot);
+        BlockHitResult placementHit = (BlockHitResult) player.pick(player.blockInteractionRange(), 1, false);
+        helper.assertValueEqual(placementHit.getBlockPos(), helper.absolutePos(pots), "empty slot placement target");
+        ServerPlayer server = (ServerPlayer) player;
+        server.gameMode.useItemOn(server, helper.getLevel(), player.getMainHandItem(), InteractionHand.MAIN_HAND, placementHit);
         helper.assertTrue(entity.get(0) != null, "front slot stayed empty");
         assertStored(helper, entity.contents(0), Fluids.LAVA, 20, "front slot");
         assertStored(helper, entity.contents(3), Fluids.WATER, 10, "far slot changed");
@@ -1202,6 +1434,7 @@ public final class PotteryGameTests {
         holdStack(player, PotteryItem.stack(jug, VesselContents.of(Fluids.WATER, 20)));
         useItemOn(helper, player, pots, slotPoint(pots, 0), Direction.UP);
         assertStored(helper, entity.contents(0), Fluids.WATER, 20, "poured twenty");
+        helper.assertValueEqual(player.getMainHandItem().getMaxStackSize(), 16, "empty after pouring");
         helper.assertTrue(PotteryItem.contents(player.getMainHandItem()).isEmpty(), "held fluid remained");
         helper.assertValueEqual(PotteryItem.read(player.getMainHandItem()).discs(), jug.discs(), "held profile");
         helper.assertValueEqual(player.getMainHandItem().getCount(), 1, "pour shrank the jug");
@@ -1209,10 +1442,10 @@ public final class PotteryGameTests {
         helper.assertBlockProperty(pots, PotteryBlock.LIGHT, 0);
 
         entity.setContents(0, VesselContents.of(Fluids.WATER, 10));
-        holdStack(player, PotteryItem.stack(jug, VesselContents.of(Fluids.WATER, 100)));
+        holdStack(player, PotteryItem.stack(jug, VesselContents.of(Fluids.WATER, volume)));
         useItemOn(helper, player, pots, slotPoint(pots, 0), Direction.UP);
         assertStored(helper, entity.contents(0), Fluids.WATER, volume, "poured the room");
-        assertFluid(helper, player.getMainHandItem(), Fluids.WATER, 56, "remainder");
+        assertFluid(helper, player.getMainHandItem(), Fluids.WATER, 10, "remainder");
         helper.assertFalse(PotteryItem.lid(player.getMainHandItem()), "remainder gained a lid");
         helper.assertValueEqual(PotteryItem.read(player.getMainHandItem()).discs(), jug.discs(), "remainder profile");
         helper.assertValueEqual(player.getMainHandItem().getCount(), 1, "remainder count");
@@ -1230,7 +1463,7 @@ public final class PotteryGameTests {
         helper.assertTrue(entity.lid(0), "pour opened the lid");
         assertFluid(helper, player.getMainHandItem(), Fluids.WATER, 20, "lidded pot took fluid");
 
-        hold(player, Pottery.wheelShape());
+        hold(player, new Pottery(List.of(new PotteryDisc(2, 3, 0))));
         useItemOn(helper, player, pots, slotPoint(pots, 1), Direction.UP);
         helper.assertTrue(entity.get(1) != null, "lump was not placed");
         holdStack(player, PotteryItem.stack(jug, VesselContents.of(Fluids.WATER, 20)));
@@ -1329,7 +1562,7 @@ public final class PotteryGameTests {
 
         BlockPos behindFloor = new BlockPos(11, 1, 10);
         helper.setBlock(behindFloor, Blocks.STONE);
-        holdStack(player, PotteryItem.stack(jug, VesselContents.of(Fluids.WATER, 20), true));
+        holdStack(player, PotteryItem.stack(jug, VesselContents.of(Fluids.WATER, 20), true, "cyan"));
         useItemOn(helper, player, behindFloor, topPoint(behindFloor, 3), Direction.UP);
         BlockPos behind = behindFloor.above();
         holdStack(player, PotteryItem.stack(jug, VesselContents.of(Fluids.LAVA, 5)));
@@ -1344,11 +1577,21 @@ public final class PotteryGameTests {
         Vec3 far = PotteryBlockEntity.BOXES.get(3).move(behindAbsolute).getCenter();
         placeEyes(player, front.add(0, 0, -1));
         player.lookAt(net.minecraft.commands.arguments.EntityAnchorArgument.Anchor.EYES, far);
+        ServerPlayer server = (ServerPlayer) player;
+        server.setGameMode(GameType.CREATIVE);
+        server.connection.handlePickItemFromBlock(new net.minecraft.network.protocol.game.ServerboundPickItemFromBlockPacket(behindAbsolute, false));
+        ItemStack picked = player.getMainHandItem();
+        helper.assertTrue(PotteryItem.lid(picked) && PotteryItem.read(picked).discs().equals(jug.discs()), "pick missed the far jug");
+        helper.assertValueEqual(PotteryItem.dye(picked), "cyan", "picked dye");
+        assertFluid(helper, picked, Fluids.WATER, 20, "picked contents");
+        helper.assertTrue(picked.isBarVisible() && picked.getBarWidth() < 13, "lidded partial fill gauge");
+        server.setGameMode(GameType.SURVIVAL);
+        holdStack(player, ItemStack.EMPTY);
         ((ServerPlayer) player).gameMode.destroyBlock(behindAbsolute);
-        assertNoPottery(helper, behind, "empty box in front dropped a pot");
-        helper.assertTrue(column.get(3) != null && column.get(1) != null, "empty box in front removed a pot");
-        helper.assertTrue(column.lid(3), "empty box in front took the lid");
-        assertStored(helper, column.contents(3), Fluids.WATER, 20, "far pot");
+        helper.assertTrue(column.get(3) == null && column.get(1) != null, "break through an empty slot missed the far pot");
+        ItemStack farDrop = potteryItemNear(helper, behind);
+        helper.assertTrue(PotteryItem.lid(farDrop), "far pot lost its lid");
+        assertFluid(helper, farDrop, Fluids.WATER, 20, "far pot");
         assertStored(helper, column.contents(1), Fluids.LAVA, 5, "side pot");
         helper.assertBlockPresent(ModBlocks.POTTERY, behind);
     }

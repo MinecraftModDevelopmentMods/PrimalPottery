@@ -38,6 +38,7 @@ public class PotteryWheelBlockEntity extends BlockEntity {
     /** The one blueprint sitting in the wheel. Empty when none is installed. */
     private ItemStack installed = ItemStack.EMPTY;
     private Pottery start;
+    private Pottery target;
 
     public PotteryWheelBlockEntity(BlockPos pos, BlockState state) {
         super(ModBlockEntities.WHEEL, pos, state);
@@ -65,25 +66,27 @@ public class PotteryWheelBlockEntity extends BlockEntity {
     }
 
     public void install(Pottery pottery) {
-        ItemStack stack = new ItemStack(ModItems.BLUEPRINT);
+        ItemStack stack = new ItemStack(pottery.size() == Pottery.Size.LARGE ? ModItems.LARGE_BLUEPRINT : ModItems.BLUEPRINT);
         TemplateItem.write(stack, pottery);
-        this.installed = stack;
-        this.sync();
+        this.replaceTemplate(stack);
     }
 
     /** Puts one blueprint in the slot and returns whatever was there. */
     public ItemStack replaceTemplate(ItemStack stack) {
         ItemStack previous = this.installed;
         this.installed = stack;
+        if (this.hasClay) {
+            Pottery next = Pottery.formed(this.template());
+            if (next.size() == this.target.size()) {
+                this.target = next;
+            }
+        }
         this.sync();
         return previous;
     }
 
     public ItemStack removeTemplate() {
-        ItemStack previous = this.installed;
-        this.installed = ItemStack.EMPTY;
-        this.sync();
-        return previous;
+        return this.replaceTemplate(ItemStack.EMPTY);
     }
 
     public void clearTemplate() {
@@ -95,6 +98,7 @@ public class PotteryWheelBlockEntity extends BlockEntity {
     }
 
     public void startClay(@Nullable Pottery start) {
+        this.target = Pottery.formed(this.template());
         this.hasClay = true;
         this.clayProgress = 0;
         this.start = start;
@@ -132,6 +136,7 @@ public class PotteryWheelBlockEntity extends BlockEntity {
         this.hasClay = false;
         this.clayProgress = 0;
         this.start = null;
+        this.target = null;
     }
 
     public int spinTicks() {
@@ -155,7 +160,7 @@ public class PotteryWheelBlockEntity extends BlockEntity {
     }
 
     public Pottery formed() {
-        return Pottery.formed(this.template());
+        return this.target == null ? Pottery.formed(this.template()) : this.target;
     }
 
     public float angle() {
@@ -250,6 +255,9 @@ public class PotteryWheelBlockEntity extends BlockEntity {
         tag.putBoolean("clay", this.hasClay);
         tag.putFloat("progress", this.clayProgress);
         this.saveTemplate(tag);
+        if (this.target != null) {
+            tag.put("target", this.target.save());
+        }
         if (this.start != null) {
             tag.put("start", this.start.save());
         }
@@ -263,6 +271,8 @@ public class PotteryWheelBlockEntity extends BlockEntity {
         this.hasClay = Nbt.getBoolean(tag, "clay");
         this.clayProgress = Nbt.getFloat(tag, "progress");
         this.loadTemplate(tag);
+        CompoundTag target = Nbt.compound(tag, "target");
+        this.target = this.hasClay ? (target.isEmpty() ? Pottery.formed(this.template()) : Pottery.load(target)) : null;
         CompoundTag start = Nbt.compound(tag, "start");
         this.start = start.isEmpty() ? null : Pottery.load(start);
     }
@@ -272,6 +282,7 @@ public class PotteryWheelBlockEntity extends BlockEntity {
             return;
         }
         tag.putBoolean("has_template", true);
+        tag.putBoolean("large_template", this.installed.is(ModItems.LARGE_BLUEPRINT));
         Pottery saved = TemplateItem.read(this.installed);
         if (saved != null) {
             tag.put("template", saved.save());
@@ -284,7 +295,7 @@ public class PotteryWheelBlockEntity extends BlockEntity {
             this.installed = ItemStack.EMPTY;
             return;
         }
-        ItemStack stack = new ItemStack(ModItems.BLUEPRINT);
+        ItemStack stack = new ItemStack(Nbt.getBoolean(tag, "large_template") ? ModItems.LARGE_BLUEPRINT : ModItems.BLUEPRINT);
         if (!saved.isEmpty()) {
             TemplateItem.write(stack, Pottery.load(saved));
         }

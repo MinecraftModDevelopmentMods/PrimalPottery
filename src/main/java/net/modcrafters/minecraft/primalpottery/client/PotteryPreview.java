@@ -4,8 +4,10 @@ import java.util.List;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.math.Axis;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.world.phys.Vec3;
 import net.modcrafters.minecraft.primalpottery.pottery.Pottery;
 import net.modcrafters.minecraft.primalpottery.pottery.PotteryDisc;
+import net.modcrafters.minecraft.primalpottery.pottery.VesselContents;
 //? if <26.1 {
 /*import net.minecraft.client.renderer.MultiBufferSource;
 import net.minecraft.client.renderer.RenderType;
@@ -18,8 +20,8 @@ import net.minecraft.client.gui.render.pip.PictureInPictureRenderer;
 import net.minecraft.client.renderer.SubmitNodeCollector;
 import net.minecraft.client.renderer.rendertype.RenderTypes;
 import net.minecraft.client.renderer.state.gui.pip.PictureInPictureRenderState;
-import org.jspecify.annotations.Nullable;
 //?}
+import org.jspecify.annotations.Nullable;
 
 /** Draws the spinning clay inside the template screen's preview recess. */
 public final class PotteryPreview {
@@ -29,23 +31,62 @@ public final class PotteryPreview {
     private PotteryPreview() {
     }
 
-    static void draw(GuiGraphicsExtractor graphics, List<PotteryDisc> discs, int x0, int y0, int x1, int y1) {
-        draw(graphics, discs, null, null, x0, y0, x1, y1);
-    }
-
-    static void draw(GuiGraphicsExtractor graphics, Pottery pottery, boolean closed, String dye, int x0, int y0, int x1, int y1) {
+    static void draw(GuiGraphicsExtractor graphics, Pottery pottery, VesselContents contents, boolean closed, String dye,
+                     int x0, int y0, int x1, int y1) {
         Pottery.Cover cover = closed ? pottery.cover() : null;
-        draw(graphics, pottery.discs(), cover, dye, x0, y0, x1, y1);
+        Model model = model(pottery.discs(), x1 - x0, y1 - y0, cover);
+        drawModel(graphics, model, PotteryItemMesh.fluid(pottery, contents, closed), dye,
+                (System.currentTimeMillis() / 20) % 360, x0, y0, x1, y1);
     }
 
-    private static void draw(GuiGraphicsExtractor graphics, List<PotteryDisc> discs, Pottery.Cover cover, String dye, int x0, int y0, int x1, int y1) {
-        Model model = model(discs, x1 - x0, y1 - y0, cover);
-        if (model.mesh().quads().isEmpty()) {
+    private static final List<Vec3> CENTER = List.of(Vec3.ZERO);
+    private static final List<Vec3> QUARTERS = List.of(
+            new Vec3(-8, 0, -8), new Vec3(8, 0, -8), new Vec3(8, 0, 8), new Vec3(-8, 0, 8));
+    private static final Mesh DISPLAY_BLOCK = displayBlock();
+
+    private static Mesh displayBlock() {
+        Mesh block = new Mesh();
+        block.box(-16, -32, -16, 16, -3, 16, Mesh.Texture.DIRT);
+        block.box(-16, -3, -16, 16, 0, 16, Mesh.Texture.MOSS);
+        block.fitSprite();
+        return block;
+    }
+
+    record Placement(Mesh pot, List<Vec3> centers, double height, double reach) {
+        Model frame(int width, int height, float tilt) {
+            // Reserve the full sweep once. Neither the support's pivot nor the zoom moves during a drag.
+            double corner = Math.hypot(16, 16);
+            double below = Math.hypot(32, corner);
+            double above = Math.max(corner, Math.hypot(this.height, this.reach));
+            float pivot = (float) Math.min(height - 2, height * above / (above + below) + 3);
+            float scale = (float) Math.min((width - 2) / (2 * corner),
+                    Math.min((pivot - 1) / above, (height - pivot - 1) / below));
+            return new Model(this.pot, 0, scale, pivot - height / 2F, DISPLAY_BLOCK, tilt, this.centers);
+        }
+    }
+
+    static Placement placement(Pottery pottery) {
+        Mesh pot = new Mesh();
+        pot.vessel(0, 0, 0, pottery.discs(), Mesh.Texture.FIRED_CLAY);
+        pot.fitSprite();
+        boolean small = pottery.size() == Pottery.Size.SMALL;
+        double radius = pottery.discs().stream().mapToDouble(PotteryDisc::radius).max().orElse(0);
+        double offset = small ? Math.hypot(8, 8) : 0;
+        double height = pottery.discs().stream().mapToDouble(PotteryDisc::height).sum();
+        return new Placement(pot, small ? QUARTERS : CENTER, height, offset + radius);
+    }
+
+    static void drawModel(GuiGraphicsExtractor graphics, Model model, String dye, float spin, int x0, int y0, int x1, int y1) {
+        drawModel(graphics, model, null, dye, spin, x0, y0, x1, y1);
+    }
+
+    private static void drawModel(GuiGraphicsExtractor graphics, Model model, PotteryItemMesh.@Nullable FluidLayer fluid,
+                                  String dye, float spin, int x0, int y0, int x1, int y1) {
+        if (model.ground() == null && model.mesh().quads().isEmpty()) {
             return;
         }
-        float spin = (System.currentTimeMillis() / 20) % 360;
         //? if >=26.1 {
-        SINK.submit(graphics, new State(model, dye, spin, x0, y0, x1, y1));
+        SINK.submit(graphics, new State(model, fluid, dye, spin, x0, y0, x1, y1));
         //?} else {
         /*PoseStack pose = graphics.pose();
         pose.pushPose();
@@ -54,8 +95,13 @@ public final class PotteryPreview {
         orient(pose, model, spin);
         MultiBufferSource.BufferSource buffers = graphics.bufferSource();
         RenderType type = RenderType.entitySolid(Sprites.blocks());
-        Sprites.draw(model.mesh(), buffers.getBuffer(type), pose.last(), 0xF000F0, Sprites.clayTexture(dye), Sprites.dyeTint(dye));
+        drawMeshes(model, dye, buffers.getBuffer(type), pose.last());
         buffers.endBatch(type);
+        if (fluid != null) {
+            RenderType fluidType = fluid.solid() ? type : RenderType.entityTranslucent(Sprites.blocks());
+            fluid.draw(pose.last(), buffers.getBuffer(fluidType), 0xF000F0);
+            buffers.endBatch(fluidType);
+        }
         pose.popPose();
         *///?}
     }
@@ -66,7 +112,7 @@ public final class PotteryPreview {
 
     static Model model(List<PotteryDisc> discs, int width, int height, Pottery.Cover cover) {
         Mesh mesh = new Mesh();
-        mesh.vessel(0, 0, 0, discs, Mesh.Texture.CLAY);
+        mesh.vessel(0, 0, 0, discs, Mesh.Texture.FIRED_CLAY);
         double vesselHeight = 0;
         double radius = 0;
         for (PotteryDisc disc : discs) {
@@ -74,31 +120,47 @@ public final class PotteryPreview {
             radius = Math.max(radius, disc.radius());
         }
         if (cover != null) {
-            mesh.cover(0, 0, 0, cover, Mesh.Texture.CLAY);
+            mesh.cover(0, 0, 0, cover, Mesh.Texture.FIRED_CLAY);
             vesselHeight += cover.layer() + Pottery.PIXEL * 2;
-            radius = Math.max(radius, cover.hole() + Pottery.PIXEL / 2.0);
+            radius = Math.max(radius, cover.radius());
         }
         mesh.fitSprite();
         // Leave a two-pixel margin on each side at every spin angle.
         double tilt = Math.toRadians(TILT);
         double projectedHeight = vesselHeight * Math.cos(tilt) + 2 * radius * Math.sin(tilt);
         double fit = Math.min((width - 4) / (2 * radius), (height - 4) / projectedHeight);
-        return new Model(mesh, (float) (vesselHeight / 2), (float) Math.min(MAX_SCALE, fit));
+        return new Model(mesh, (float) (vesselHeight / 2), (float) Math.min(MAX_SCALE, fit), 0, null, TILT, CENTER);
     }
 
     static void orient(PoseStack pose, Model model, float spin) {
         //? if >=26.1 {
         // Picture-in-picture flips Z. Turn the Y-up mesh into GUI space with an X rotation.
-        pose.rotateDegrees(Axis.XP, 180 + TILT);
+        pose.translate(0, model.offsetY() / model.scale(), 0);
+        pose.rotateDegrees(Axis.XP, 180 + model.tilt());
         pose.rotateDegrees(Axis.YP, -spin);
         //?} else {
-        /*pose.mulPose(Axis.XP.rotationDegrees(TILT));
+        /*pose.translate(0, -model.offsetY() / model.scale(), 0);
+        pose.mulPose(Axis.XP.rotationDegrees(model.tilt()));
         pose.mulPose(Axis.YP.rotationDegrees(-spin));
         *///?}
         pose.translate(0, -model.centerY(), 0);
     }
 
-    record Model(Mesh mesh, float centerY, float scale) {
+    private static void drawMeshes(Model model, String dye, com.mojang.blaze3d.vertex.VertexConsumer buffer, PoseStack.Pose pose) {
+        if (model.ground() != null) {
+            Sprites.draw(model.ground(), buffer, pose, 0xF000F0);
+        }
+        for (Vec3 center : model.centers()) {
+            PoseStack.Pose placement = pose;
+            if (center != Vec3.ZERO) {
+                placement = pose.copy();
+                placement.pose().translate((float) center.x, 0, (float) center.z);
+            }
+            Sprites.draw(model.mesh(), buffer, placement, 0xF000F0, Sprites.clayTexture(dye), Sprites.dyeTint(dye));
+        }
+    }
+
+    record Model(Mesh mesh, float centerY, float scale, float offsetY, @Nullable Mesh ground, float tilt, List<Vec3> centers) {
     }
 
     //? if >=26.1 {
@@ -112,6 +174,7 @@ public final class PotteryPreview {
 
     public record State(
             Model model,
+            PotteryItemMesh.@Nullable FluidLayer fluid,
             @Nullable String dye,
             float spin,
             int x0,
@@ -122,9 +185,10 @@ public final class PotteryPreview {
             @Nullable ScreenRectangle scissorArea,
             @Nullable ScreenRectangle bounds
     ) implements PictureInPictureRenderState {
-        private State(Model model, @Nullable String dye, float spin, int x0, int y0, int x1, int y1) {
+        private State(Model model, PotteryItemMesh.@Nullable FluidLayer fluid, @Nullable String dye, float spin, int x0, int y0, int x1, int y1) {
             this(
                     model,
+                    fluid,
                     dye,
                     spin,
                     x0,
@@ -151,8 +215,13 @@ public final class PotteryPreview {
             collector.submitCustomGeometry(
                     pose,
                     RenderTypes.entitySolid(Sprites.blocks()),
-                    (entry, buffer) -> Sprites.draw(state.model().mesh(), buffer, entry, 0xF000F0, Sprites.clayTexture(state.dye()), Sprites.dyeTint(state.dye()))
+                    (entry, buffer) -> drawMeshes(state.model(), state.dye(), buffer, entry)
             );
+            var fluid = state.fluid();
+            if (fluid != null) {
+                collector.submitCustomGeometry(pose, fluid.solid() ? RenderTypes.entitySolid(Sprites.blocks())
+                        : RenderTypes.entityTranslucent(Sprites.blocks()), (entry, buffer) -> fluid.draw(entry, buffer, 0xF000F0));
+            }
         }
 
         @Override

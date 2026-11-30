@@ -9,6 +9,9 @@ import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
 import net.minecraft.sounds.SoundSource;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResult;
 import net.minecraft.world.entity.player.Player;
@@ -25,6 +28,7 @@ import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.material.Fluid;
 import net.minecraft.world.level.material.FluidState;
+import net.minecraft.world.level.material.Fluids;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.HitResult;
 import net.modcrafters.minecraft.primalpottery.block.ModBlocks;
@@ -33,6 +37,7 @@ import net.modcrafters.minecraft.primalpottery.block.PotteryBlockEntity;
 import net.modcrafters.minecraft.primalpottery.client.PotteryScreen;
 import net.modcrafters.minecraft.primalpottery.pottery.Nbt;
 import net.modcrafters.minecraft.primalpottery.pottery.PartHits;
+import net.modcrafters.minecraft.primalpottery.pottery.Planter;
 import net.modcrafters.minecraft.primalpottery.pottery.Pottery;
 import net.modcrafters.minecraft.primalpottery.pottery.VesselContents;
 import org.jspecify.annotations.Nullable;
@@ -113,10 +118,18 @@ public class PotteryItem extends BlockItem {
     }
 
     public static ItemStack stack(Pottery pottery, VesselContents contents, boolean lid, @Nullable String dye) {
+        return stack(pottery, contents, lid, dye, null);
+    }
+
+    public static ItemStack stack(Pottery pottery, VesselContents contents, boolean lid, @Nullable String dye, @Nullable Planter planter) {
         ItemStack stack = new ItemStack(ModItems.POTTERY);
         CompoundTag tag = new CompoundTag();
         tag.put("pottery", pottery.save());
+        contents = contents.limitedTo(pottery);
         contents.write(tag);
+        if (planter != null) {
+            planter.save(tag);
+        }
         if (lid) {
             tag.putBoolean("lid", true);
         }
@@ -124,8 +137,79 @@ public class PotteryItem extends BlockItem {
             tag.putString("dye", dye);
         }
         stack.set(DataComponents.CUSTOM_DATA, CustomData.of(tag));
+        stack.set(DataComponents.MAX_STACK_SIZE, contents.isEmpty() && planter == null ? pottery.size().emptyStackLimit : 1);
         showColor(stack, dye);
         return stack;
+    }
+
+    public static @Nullable Planter planter(ItemStack stack) {
+        CompoundTag tag = tag(stack);
+        return tag != null && tag.contains("soil") ? Planter.load(tag, read(stack).size()) : null;
+    }
+
+    public static void setContents(ItemStack stack, VesselContents contents) {
+        CustomData.update(DataComponents.CUSTOM_DATA, stack, contents::write);
+        stack.set(DataComponents.MAX_STACK_SIZE, contents.isEmpty() ? read(stack).size().emptyStackLimit : 1);
+    }
+
+    // Saved pots predate per-stack limits. Their item default stays at one so filled pots in storage stay single.
+    //? if >=26.1 {
+    @Override
+    public void inventoryTick(ItemStack stack, ServerLevel level, Entity owner, @Nullable EquipmentSlot slot) {
+    //?} else {
+    /*@Override
+    public void inventoryTick(ItemStack stack, Level level, Entity owner, int slot, boolean selected) {
+        if (level.isClientSide()) {
+            return;
+        }
+    *///?}
+        if (stack.getMaxStackSize() == 1 && owner.tickCount % 20 == 0) {
+            CompoundTag data = tag(stack);
+            if (data == null || !data.contains("fluid") && !data.contains("soil")) {
+                Pottery profile = read(stack);
+                if (data == null || !data.contains("pottery")) {
+                    CustomData.update(DataComponents.CUSTOM_DATA, stack, tag -> tag.put("pottery", profile.save()));
+                }
+                stack.set(DataComponents.MAX_STACK_SIZE, profile.size().emptyStackLimit);
+            }
+        }
+    }
+
+    /** Change one held pot, keeping its siblings intact even when the inventory is full. */
+    public static void editOne(Player player, InteractionHand hand, Consumer<ItemStack> edit) {
+        ItemStack held = player.getItemInHand(hand);
+        if (held.getCount() == 1) {
+            edit.accept(held);
+            return;
+        }
+        ItemStack one = held.copyWithCount(1);
+        edit.accept(one);
+        player.setItemInHand(hand, one);
+        ItemStack rest = held.copyWithCount(held.getCount() - 1);
+        //? if >=26.1 {
+        player.getInventory().placeItemBackInInventory(rest, net.minecraft.util.Prediction.SERVER_ONLY);
+        //?} else
+        //player.getInventory().placeItemBackInInventory(rest);
+    }
+
+    @Override
+    public boolean isBarVisible(ItemStack stack) {
+        return !contents(stack).isEmpty();
+    }
+
+    @Override
+    public int getBarWidth(ItemStack stack) {
+        VesselContents held = contents(stack);
+        return held.isEmpty() ? 0 : Math.max(1, Math.round(MAX_BAR_WIDTH * (float) held.amount() / read(stack).classify().volume()));
+    }
+
+    @Override
+    public int getBarColor(ItemStack stack) {
+        Fluid fluid = contents(stack).fluid();
+        if (fluid == Fluids.WATER) {
+            return 0x3F76E4;
+        }
+        return fluid == Fluids.LAVA ? 0xFF7800 : 0xFFFFFF;
     }
 
     public static @Nullable String dye(ItemStack stack) {
@@ -181,7 +265,11 @@ public class PotteryItem extends BlockItem {
 
     public static VesselContents contents(ItemStack stack) {
         CompoundTag tag = tag(stack);
-        return tag == null ? VesselContents.EMPTY : VesselContents.read(tag);
+        if (tag == null) {
+            return VesselContents.EMPTY;
+        }
+        VesselContents contents = VesselContents.read(tag);
+        return contents.isEmpty() ? contents : contents.limitedTo(read(stack));
     }
 
     private static @Nullable CompoundTag tag(ItemStack stack) {
@@ -227,8 +315,8 @@ public class PotteryItem extends BlockItem {
         BlockPlaceContext place = new BlockPlaceContext(context);
         VesselContents.Facts facts = facts(stack, player, level, look, place, true);
         if (VesselContents.choose(facts) == VesselContents.Choice.FILL) {
-            if (!level.isClientSide() && look != null) {
-                fill(level, stack, look);
+            if (!level.isClientSide() && player != null && look != null) {
+                fill(level, player, context.getHand(), look);
             }
             return InteractionResult.SUCCESS;
         }
@@ -247,7 +335,7 @@ public class PotteryItem extends BlockItem {
         VesselContents.Choice choice = VesselContents.choose(facts);
         if (choice == VesselContents.Choice.FILL) {
             if (!level.isClientSide()) {
-                fill(level, stack, look);
+                fill(level, player, hand, look);
             }
             return InteractionResult.SUCCESS;
         }
@@ -268,9 +356,9 @@ public class PotteryItem extends BlockItem {
         VesselContents.Choice choice = VesselContents.choose(facts);
         if (choice == VesselContents.Choice.FILL) {
             if (!level.isClientSide()) {
-                fill(level, stack, look);
+                fill(level, player, hand, look);
             }
-            return InteractionResultHolder.success(stack);
+            return InteractionResultHolder.success(player.getItemInHand(hand));
         }
         if (choice == VesselContents.Choice.REFUSE) {
             return InteractionResultHolder.fail(stack);
@@ -294,7 +382,7 @@ public class PotteryItem extends BlockItem {
                     clicked,
                     player,
                     context.getItemInHand(),
-                    PartHits.quadrant(clicked, context.getClickLocation()),
+                    PartHits.quadrant(clicked, context.getClickLocation(), context.getClickedFace()),
                     player != null && player.isShiftKeyDown(),
                     context.getClickedFace()
             );
@@ -313,6 +401,7 @@ public class PotteryItem extends BlockItem {
         VesselContents contents = contents(stack);
         boolean closed = lid(stack);
         String color = dye(stack);
+        Planter planting = planter(stack);
         InteractionResult result = super.place(context);
         if (!result.consumesAction()) {
             return result;
@@ -320,13 +409,14 @@ public class PotteryItem extends BlockItem {
         Level level = context.getLevel();
         BlockEntity blockEntity = level.getBlockEntity(context.getClickedPos());
         if (blockEntity instanceof PotteryBlockEntity pottery) {
-            pottery.put(PartHits.quadrant(context.getClickedPos(), context.getClickLocation()), shaped, contents, closed, color);
+            pottery.put(PartHits.quadrant(context.getClickedPos(), context.getClickLocation()), shaped, contents, closed, color, planting);
         }
         return result;
     }
 
-    private static void fill(Level level, ItemStack stack, BlockHitResult look) {
-        if (lid(stack)) {
+    private static void fill(Level level, Player player, InteractionHand hand, BlockHitResult look) {
+        ItemStack stack = player.getItemInHand(hand);
+        if (lid(stack) || planter(stack) != null) {
             return;
         }
         BlockPos pos = look.getBlockPos();
@@ -338,7 +428,7 @@ public class PotteryItem extends BlockItem {
         int volume = read(stack).classify().volume();
         Fluid source = VesselContents.source(fluid.getType());
         VesselContents contents = VesselContents.of(source, volume);
-        CustomData.update(DataComponents.CUSTOM_DATA, stack, contents::write);
+        editOne(player, hand, one -> setContents(one, contents));
         source.getPickupSound().ifPresent(sound ->
                 level.playSound(null, pos, sound, SoundSource.BLOCKS, 1.0F, 1.0F));
     }

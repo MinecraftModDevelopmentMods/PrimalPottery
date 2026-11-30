@@ -1,0 +1,7 @@
+{
+  "type": "minecraft:crafting_shapeless",
+  "ingredients": ["primalpottery:large_pottery_template"],
+  "result": {
+    "id": "primalpottery:large_raw_pottery_template"
+  }
+}
