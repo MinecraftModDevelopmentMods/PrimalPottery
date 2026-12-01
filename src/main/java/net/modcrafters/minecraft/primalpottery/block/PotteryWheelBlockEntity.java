@@ -24,10 +24,17 @@ public class PotteryWheelBlockEntity extends BlockEntity {
     public static final int TABLE = 0;
     public static final int BIG_WHEEL = 1;
     public static final int SMALL_WHEEL = 2;
+    // Model coordinates are in 32nds of a block, including the template profiles.
+    public static final int TABLE_TOP = 31;
+    public static final int WHEEL_TOP = 32;
+    public static final int HEAD_RADIUS = 10;
+    public static final int KICK_RADIUS = 13;
+    public static final int KICK_BOTTOM = 6;
+    public static final int KICK_TOP = 10;
     public static final List<AABB> BOXES = List.of(
-            box(0, 20, 0, 32, 24, 32),
-            box(4, 5, 4, 28, 8, 28),
-            box(9.5, 26, 9.5, 22.5, 28, 22.5)
+            box(0, TABLE_TOP - 4, 0, 32, TABLE_TOP, 32),
+            box(16 - KICK_RADIUS, KICK_BOTTOM, 16 - KICK_RADIUS, 16 + KICK_RADIUS, KICK_TOP, 16 + KICK_RADIUS),
+            box(16 - HEAD_RADIUS, TABLE_TOP, 16 - HEAD_RADIUS, 16 + HEAD_RADIUS, WHEEL_TOP, 16 + HEAD_RADIUS)
     );
 
     private boolean checkUpperHalf = true;

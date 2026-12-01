@@ -13,9 +13,8 @@ public final class Mesh {
     private static final double FIRED_WALL_TILT = 0.30;
 
     public enum Texture {
-        PLANKS,
-        STONE,
-        LOG,
+        WHEEL_ATLAS,
+        TIMBER,
         CLAY,
         FIRED_CLAY,
         MOSS,
@@ -129,7 +128,7 @@ public final class Mesh {
     }
 
     /** One upright profile on the middle of each table edge, standing perpendicular to that edge. */
-    public void edgeBoards(double table, double base, List<PotteryDisc> discs, double angle, Texture texture) {
+    public void edgeBoards(double table, double base, List<PotteryDisc> discs, Texture texture) {
         List<Station> outline = PotteryProfile.profile(discs, false);
         if (outline.isEmpty()) {
             return;
@@ -138,10 +137,7 @@ public final class Mesh {
         double back = Math.max(30, 16 + reach + 2);
         Mesh board = new Mesh();
         board.box(Math.min(28, back - 2), table, 15, back, base, 17, texture);
-        // At the board's centre line the spinning octagon meets a face at this distance per unit radius.
-        double faceAngle = Math.IEEEremainder(angle, Math.PI / 4);
-        double factor = Math.cos(Math.PI / 8) / Math.cos(faceAngle);
-        board.board(back, base, outline, factor, texture);
+        board.board(back, base, outline, texture);
         board.fitSprite();
         for (int edge = 0; edge < 4; edge++) {
             this.addSpun(board, edge * Math.PI / 2.0);
@@ -249,29 +245,43 @@ public final class Mesh {
         }
     }
 
-    /** The bevel clears the corners as they turn. Its centre edge touches the target silhouette. */
-    private void board(double back, double base, List<Station> outline, double factor, Texture texture) {
+    /** The stationary cut follows the radius swept by the vessel's corners over a full turn. */
+    private void board(double back, double base, List<Station> outline, Texture texture) {
         double bevel = Math.tan(Math.PI / 8);
-        double bottom = 16 + outline.getFirst().radius() * factor;
+        double bottom = 16 + outline.getFirst().radius();
         this.boardEnd(back, bottom, base, bevel, false, texture);
+        // Keep one pixel of timber outside the widest spin. Ease the outer edge towards wide shoulders
+        // from below and back towards the neck from above, keeping the board joined across sharp ledges.
+        double[] clearance = new double[outline.size()];
+        for (int i = outline.size() - 1; i >= 0; i--) {
+            Station station = outline.get(i);
+            clearance[i] = 16 + station.radius() + 2;
+            if (i + 1 < outline.size()) {
+                double rise = outline.get(i + 1).y() - station.y();
+                clearance[i] = Math.max(clearance[i], clearance[i + 1] - rise / 2);
+            }
+        }
+        double outer = back;
         for (int i = 1; i < outline.size(); i++) {
             Station a = outline.get(i - 1);
             Station b = outline.get(i);
-            double x0 = 16 + a.radius() * factor;
-            double x1 = 16 + b.radius() * factor;
+            double x0 = 16 + a.radius();
+            double x1 = 16 + b.radius();
             double y0 = base + a.y();
             double y1 = base + b.y();
+            double nextOuter = Math.max(clearance[i], outer - (y1 - y0) / 2);
             if (y0 != y1) {
-                this.face(back, y0, 17, back, y0, 15, back, y1, 15, back, y1, 17, Direction.EAST, texture);
-                this.face(x0 + bevel, y0, 17, back, y0, 17, back, y1, 17, x1 + bevel, y1, 17, Direction.SOUTH, texture);
-                this.face(back, y0, 15, x0 + bevel, y0, 15, x1 + bevel, y1, 15, back, y1, 15, Direction.NORTH, texture);
+                this.face(outer, y0, 17, outer, y0, 15, nextOuter, y1, 15, nextOuter, y1, 17, Direction.EAST, texture);
+                this.face(x0 + bevel, y0, 17, outer, y0, 17, nextOuter, y1, 17, x1 + bevel, y1, 17, Direction.SOUTH, texture);
+                this.face(outer, y0, 15, x0 + bevel, y0, 15, x1 + bevel, y1, 15, nextOuter, y1, 15, Direction.NORTH, texture);
             }
             Direction cut = y0 != y1 ? Direction.WEST : x1 > x0 ? Direction.UP : Direction.DOWN;
             this.face(x0 + bevel, y0, 15, x0, y0, 16, x1, y1, 16, x1 + bevel, y1, 15, cut, texture);
             this.face(x0, y0, 16, x0 + bevel, y0, 17, x1 + bevel, y1, 17, x1, y1, 16, cut, texture);
+            outer = nextOuter;
         }
         Station rim = outline.getLast();
-        this.boardEnd(back, 16 + rim.radius() * factor, base + rim.y(), bevel, true, texture);
+        this.boardEnd(outer, 16 + rim.radius(), base + rim.y(), bevel, true, texture);
     }
 
     private void boardEnd(double back, double edge, double y, double bevel, boolean top, Texture texture) {

@@ -22,9 +22,8 @@ public final class Sprites {
 
     public static TextureAtlasSprite get(Mesh.Texture texture) {
         return sprite(switch (texture) {
-            case PLANKS -> Ids.of("minecraft", "block/oak_planks");
-            case STONE -> Ids.of("minecraft", "block/stone");
-            case LOG -> Ids.of("minecraft", "block/oak_log");
+            case WHEEL_ATLAS -> Ids.of("block/pottery_wheel");
+            case TIMBER -> Ids.of("block/oiled_timber");
             case FIRED_CLAY -> FIRED_CLAY;
             case CLAY -> Ids.of("minecraft", "block/terracotta");
             case MOSS -> Ids.of("minecraft", "block/moss_block");

@@ -14,6 +14,24 @@ import org.junit.jupiter.api.Test;
 
 class MeshTest {
     @Test
+    void wheelAtlasUsesOneTexelPerModelUnitOnEveryFace() {
+        WheelModel wheel = WheelModel.load();
+        for (Mesh mesh : List.of(wheel.stand(), wheel.spinning())) {
+            assertFalse(mesh.quads().isEmpty());
+            for (Mesh.Quad quad : mesh.quads()) {
+                for (int i = 0; i < 4; i++) {
+                    assertTrue(quad.u[i] >= 0 && quad.u[i] <= 16 && quad.v[i] >= 0 && quad.v[i] <= 16);
+                    for (int j = i + 1; j < 4; j++) {
+                        double length = Math.hypot(Math.hypot(quad.x[i] - quad.x[j], quad.z[i] - quad.z[j]), quad.y[i] - quad.y[j]);
+                        double texels = Math.hypot(quad.u[i] - quad.u[j], quad.v[i] - quad.v[j]) * WheelModel.ATLAS_SIZE / 16;
+                        assertEquals(length, texels, 1e-4);
+                    }
+                }
+            }
+        }
+    }
+
+    @Test
     void stackedDiscsShareOneShell() {
         List<PotteryDisc> discs = new ArrayList<>();
         for (int index = 0; index < 24; index++) {
@@ -209,7 +227,7 @@ class MeshTest {
     @Test
     void templateStandsOnEveryEdge() {
         Mesh mesh = new Mesh();
-        mesh.edgeBoards(24, 28, List.of(new PotteryDisc(2, 4), new PotteryDisc(2, 6)), 0, Mesh.Texture.PLANKS);
+        mesh.edgeBoards(24, 28, List.of(new PotteryDisc(2, 4), new PotteryDisc(2, 6)), Mesh.Texture.TIMBER);
         assertTrue(reaches(mesh, 29, true, true));
         assertTrue(reaches(mesh, 29, false, true));
         assertTrue(reaches(mesh, 3, true, false));
@@ -230,29 +248,38 @@ class MeshTest {
     }
 
     @Test
-    void guideCutFollowsTheFinishedWheelMeshAtEveryHeightAndSpin() {
+    void fullHeightTemplatesStandOnTheBlockHighThrowingHead() {
+        for (Pottery.Size size : Pottery.Size.values()) {
+            Pottery profile = new Pottery(size, List.of(new PotteryDisc(size.units, size.radius())));
+            Mesh clay = WheelRenderer.clay(profile);
+            float rim = size == Pottery.Size.SMALL ? 48 : 64;
+            assertTrue(hasVertex(clay, 16, 32, 16));
+            assertEquals(rim, maxY(clay));
+            assertEquals(rim, maxY(WheelRenderer.pattern(profile)));
+        }
+    }
+
+    @Test
+    void stationaryGuideFollowsTheRadiusSweptByTheFinishedPot() {
         for (Pottery.Size size : Pottery.Size.values()) {
             double r = size.radius();
             Pottery pot = new Pottery(size, List.of(new PotteryDisc(2, r - 2, 2), new PotteryDisc(4, r, 4),
                     new PotteryDisc(1, r - 3)));
             Mesh clay = WheelRenderer.clay(pot);
-            for (float spin : new float[]{0, 0.13F, (float) Math.PI / 8, 2.4F}) {
-                Mesh board = WheelRenderer.pattern(pot, spin);
-                assertEquals(maxY(clay), maxY(board), 1e-5);
-                int contacts = 0;
-                for (Mesh.Quad face : clay.quads()) {
-                    if (face.nx <= 0 || Math.abs(face.nz) > 1e-5 || face.x[0] <= 16 || face.y[0] == face.y[2]) {
-                        continue;
-                    }
-                    for (int v = 0; v < 4; v++) {
-                        // Intersect the rotated octagon's east-facing edge with the guide centre line.
-                        double contact = 16 + (face.x[v] - 16) / Math.cos(Math.IEEEremainder(spin, Math.PI / 4));
-                        assertTrue(hasVertex(board, contact, face.y[v], 16));
-                        contacts++;
-                    }
+            Mesh board = WheelRenderer.pattern(pot);
+            assertEquals(maxY(clay), maxY(board), 1e-5);
+            int contacts = 0;
+            for (Mesh.Quad face : clay.quads()) {
+                if (face.nx <= 0 || Math.abs(face.nz) > 1e-5 || face.x[0] <= 16 || face.y[0] == face.y[2]) {
+                    continue;
                 }
-                assertTrue(contacts >= 8);
+                for (int v = 0; v < 4; v++) {
+                    double radius = Math.hypot(face.x[v] - 16, face.z[v] - 16);
+                    assertTrue(hasVertex(board, 16 + radius, face.y[v], 16));
+                    contacts++;
+                }
             }
+            assertTrue(contacts >= 8);
         }
     }
 
