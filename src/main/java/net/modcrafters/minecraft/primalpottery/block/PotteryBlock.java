@@ -90,7 +90,7 @@ public class PotteryBlock extends Block implements EntityBlock {
         if (hit == null) {
             return true;
         }
-        int part = pottery.hasLargePot() ? 0 : PartHits.quadrant(pos, hit.getLocation(), hit.getDirection());
+        int part = pottery.hitSlot(hit);
         if (pottery.get(part) == null) {
             return true;
         }
@@ -124,7 +124,7 @@ public class PotteryBlock extends Block implements EntityBlock {
         if (hit == null || !(level.getBlockEntity(pos) instanceof PotteryBlockEntity pots)) {
             return ItemStack.EMPTY;
         }
-        int part = pots.hasLargePot() ? 0 : PartHits.quadrant(pos, hit.getLocation(), hit.getDirection());
+        int part = pots.hitSlot(hit);
         Pottery profile = pots.get(part);
         return profile == null ? ItemStack.EMPTY
                 : PotteryItem.stack(profile, pots.contents(part), pots.lid(part), pots.dye(part), pots.planter(part));
@@ -178,7 +178,7 @@ public class PotteryBlock extends Block implements EntityBlock {
             return InteractionResult.FAIL;
         }
         Pottery profile = PotteryItem.read(stack);
-        int target = Placement.destination(pottery, part, sneak, face, profile.size());
+        int target = Placement.destination(pottery, part, sneak, face, profile);
         if (target < 0) {
             return InteractionResult.FAIL;
         }
@@ -198,8 +198,27 @@ public class PotteryBlock extends Block implements EntityBlock {
         if (!(level.getBlockEntity(pos) instanceof PotteryBlockEntity pottery)) {
             return InteractionResult.PASS;
         }
-        int part = pottery.hasLargePot() ? 0 : PartHits.quadrant(pos, hit.getLocation(), hit.getDirection());
+        int part = pottery.hitSlot(hit);
         Pottery pot = pottery.get(part);
+        if (pot != null && pot.isPlate() && !player.isShiftKeyDown()) {
+            if (stack.isEmpty() && player.getMainHandItem().isEmpty() && pottery.displayed(part).isEmpty()
+                    && !(player.getOffhandItem().getItem() instanceof BlockItem)) stack = player.getOffhandItem();
+            ItemStack shown = pottery.displayed(part);
+            if (stack.isEmpty() && !shown.isEmpty()) {
+                if (!level.isClientSide()) {
+                    pottery.setDisplayed(part, ItemStack.EMPTY);
+                    if (!player.addItem(shown)) popResource(level, pos, shown);
+                }
+                return InteractionResult.SUCCESS;
+            }
+            if (!stack.isEmpty() && !(stack.getItem() instanceof BlockItem)) {
+                if (shown.isEmpty() && !pottery.lid(part) && !level.isClientSide()) {
+                    pottery.setDisplayed(part, stack);
+                    if (!player.hasInfiniteMaterials()) stack.shrink(1);
+                }
+                return InteractionResult.SUCCESS;
+            }
+        }
         if (pot != null && stack.isEmpty() && player.getMainHandItem().isEmpty() && !player.isShiftKeyDown()
                 && player.getOffhandItem().getItem() instanceof BlockItem offhand
                 && (Planter.isSoil(offhand.getBlock()) || Planter.acceptsPlant(pot.size(), offhand.getBlock()))) {
@@ -285,7 +304,8 @@ public class PotteryBlock extends Block implements EntityBlock {
             return InteractionResult.SUCCESS;
         }
         if (Placement.holding(stack)) {
-            return tryPlace(level, pos, player, stack, part, player.isShiftKeyDown(), hit.getDirection());
+            int slot = PartHits.placementSlot(PotteryItem.read(stack), pos, hit.getLocation(), hit.getDirection());
+            return tryPlace(level, pos, player, stack, slot, player.isShiftKeyDown(), hit.getDirection());
         }
         return InteractionResult.PASS;
     }
@@ -332,6 +352,16 @@ public class PotteryBlock extends Block implements EntityBlock {
         held.fluid().getPickupSound().ifPresent(sound ->
                 level.playSound(null, pos, sound, SoundSource.BLOCKS, 1.0F, 1.0F));
     }
+
+    //? if <26.1 {
+    /*@Override
+    protected void onRemove(BlockState state, Level level, BlockPos pos, BlockState replacement, boolean moving) {
+        if (!state.is(replacement.getBlock()) && level.getBlockEntity(pos) instanceof PotteryBlockEntity pottery) {
+            pottery.dropDisplayedItems();
+        }
+        super.onRemove(state, level, pos, replacement, moving);
+    }
+    *///?}
 
     private static VoxelShape occupied(BlockGetter level, BlockPos pos) {
         if (!(level.getBlockEntity(pos) instanceof PotteryBlockEntity pottery)) {

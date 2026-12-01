@@ -107,7 +107,7 @@ public class RawPotteryItem extends Item {
             tooltip.accept(Component.translatable("tooltip.primalpottery.can_be_dyed").withStyle(ChatFormatting.GRAY));
         }
         Pottery.Info info = PotteryItem.read(stack).classify();
-        if (info.type().isVessel()) {
+        if (info.volume() > 0) {
             tooltip.accept(Component.translatable("tooltip.primalpottery.will_contain", info.volume()).withStyle(ChatFormatting.DARK_GRAY));
         }
     }

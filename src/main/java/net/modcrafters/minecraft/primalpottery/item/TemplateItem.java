@@ -102,7 +102,7 @@ public final class TemplateItem extends Item {
             tooltip.accept(Component.translatable("tooltip.primalpottery.type", info.type().tooltipName()));
             tooltip.accept(Component.translatable(size(stack) == Pottery.Size.LARGE
                     ? "tooltip.primalpottery.wheel_clay_block" : "tooltip.primalpottery.wheel_clay_ball"));
-            if (info.type().isVessel()) {
+            if (info.volume() > 0) {
                 tooltip.accept(Component.translatable("tooltip.primalpottery.capacity", info.volume()));
             }
         }

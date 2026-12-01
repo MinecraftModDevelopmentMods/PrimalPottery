@@ -14,6 +14,28 @@ import org.junit.jupiter.api.Test;
 
 class MeshTest {
     @Test
+    void platePaintSpansFloorInnerWallAndRimOnAllEightSectors() {
+        var plate = new Pottery(List.of(new PotteryDisc(2, 8, 6), new PotteryDisc(1, 7, 0)));
+        assertEquals(4, plate.paintColumns());
+        assertEquals(16, new Pottery(List.of(new PotteryDisc(4, 8, 0))).paintColumns());
+        var faces = FlowerPaint.overlay(new Mesh(), 0, 0, 0, plate).quads();
+        for (int col = 0; col < 4; col++) {
+            float v = col + 0.5F;
+            var sector = faces.stream().filter(q -> q.v[0] == v).toList();
+            assertEquals(8, sector.stream().filter(q -> q.u[0] == 0 && q.x[0] == 0 && q.z[0] == 0
+                    && Math.abs(q.y[0] - 1) < 0.02).count());
+            assertEquals(8, sector.stream().filter(q -> q.u[3] == 16 && Math.abs(q.y[3] - 3) < 0.02).count());
+            assertTrue(sector.stream().anyMatch(q -> q.ny == 0 && q.y[3] > q.y[0]));
+        }
+        var ink = plate.paint().with(0, 4).with(63, 9);
+        var painted = new Pottery(plate.size(), plate.discs(), ink);
+        var pixels = new Mesh();
+        FlowerPaint.apply(pixels, 0, 0, 0, painted);
+        assertEquals(8, pixels.quads().stream().filter(q -> q.x[0] == 0 && q.z[0] == 0).count());
+        assertEquals(16, pixels.quads().size());
+    }
+
+    @Test
     void flowerWrapsEachExteriorFaceOnceAcrossTheMiddleOfTheVessel() {
         var plain = Pottery.jug();
         var painted = new Pottery(plain.size(), plain.discs(), true);

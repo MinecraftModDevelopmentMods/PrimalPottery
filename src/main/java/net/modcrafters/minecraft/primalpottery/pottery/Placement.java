@@ -25,30 +25,31 @@ public final class Placement {
         if (state.is(ModBlocks.WHEEL)) {
             return PotteryWheelBlock.outline(state, pos);
         }
-        if (player == null || !player.getMainHandItem().is(ModItems.POTTERY)) {
+        if (player == null) return null;
+        ItemStack held = player.getMainHandItem().isEmpty() ? player.getOffhandItem() : player.getMainHandItem();
+        if (!held.is(ModItems.POTTERY)) {
             return null;
         }
-        Pottery.Size size = PotteryItem.read(player.getMainHandItem()).size();
-        if (state.is(ModBlocks.POTTERY)) {
-            if (!(level.getBlockEntity(pos) instanceof PotteryBlockEntity pottery)) {
-                return null;
-            }
+        Pottery profile = PotteryItem.read(held);
+        PotteryBlockEntity pottery = existingPottery(level, pos, hit.getDirection());
+        if (pottery != null) {
+            pos = pottery.getBlockPos();
             int part = destination(
                     pottery,
-                    PartHits.quadrant(pos, hit.getLocation(), hit.getDirection()),
+                    PartHits.placementSlot(profile, pos, hit.getLocation(), hit.getDirection()),
                     player.isShiftKeyDown(),
-                    hit.getDirection(), size
+                    hit.getDirection(), profile
             );
             if (part < 0) {
                 return null;
             }
-            return PotteryBlockEntity.box(part, size).move(pos);
+            return PotteryBlockEntity.box(part, profile.size()).move(pos);
         }
         if (hit.getDirection() != Direction.UP) {
             return null;
         }
         BlockPos above = pos.above();
-        return PotteryBlockEntity.box(PartHits.quadrant(pos, hit.getLocation()), size).move(above);
+        return PotteryBlockEntity.box(PartHits.placementSlot(profile, pos, hit.getLocation(), hit.getDirection()), profile.size()).move(above);
     }
 
     public static Vec3 reachEnd(Player player) {
@@ -60,32 +61,30 @@ public final class Placement {
         return stack.is(ModItems.POTTERY);
     }
 
-    public static int destination(PotteryBlockEntity pottery, int part, boolean sneak, Direction face) {
-        return destination(pottery, part, sneak, face, Pottery.Size.SMALL);
+    public static @Nullable PotteryBlockEntity existingPottery(Level level, BlockPos clicked, Direction face) {
+        if (level.getBlockEntity(clicked) instanceof PotteryBlockEntity pottery) return pottery;
+        // A ray through an empty slot hits the support beneath the pottery block.
+        if (face == Direction.UP && level.getBlockEntity(clicked.above()) instanceof PotteryBlockEntity pottery) return pottery;
+        return null;
     }
 
-    public static int destination(PotteryBlockEntity pottery, int part, boolean sneak, Direction face, Pottery.Size size) {
-        if (part < 0 || part >= PotteryBlockEntity.SLOTS || pottery.hasLargePot()) {
-            return -1;
-        }
-        if (size == Pottery.Size.LARGE) {
-            return pottery.isEmpty() ? 0 : -1;
-        }
-        if (!sneak) {
-            return pottery.get(part) == null ? part : -1;
-        }
-        if (pottery.get(part) == null) {
-            return part;
-        }
-        int facing = PartHits.beside(part, face);
-        if (facing >= 0 && pottery.get(facing) == null) {
-            return facing;
-        }
-        for (int neighbor : PartHits.neighbors(part)) {
-            if (pottery.get(neighbor) == null) {
-                return neighbor;
+    public static int destination(PotteryBlockEntity pottery, int part, boolean sneak, Direction face, Pottery profile) {
+        if (profile.size() == Pottery.Size.LARGE) return pottery.canPlace(0, profile) ? 0 : -1;
+        if (pottery.canPlace(part, profile)) return part;
+        if (!sneak) return -1;
+        if (profile.isPlate()) {
+            for (int step = 1; step < 4; step++) {
+                int next = 4 + (part - 4 + step) % 4;
+                if (pottery.canPlace(next, profile)) return next;
+            }
+        } else {
+            int facing = PartHits.beside(part, face);
+            if (pottery.canPlace(facing, profile)) return facing;
+            for (int next : PartHits.neighbors(part)) {
+                if (pottery.canPlace(next, profile)) return next;
             }
         }
         return -1;
     }
+
 }

@@ -24,6 +24,7 @@ public final class PaintingScreen extends AbstractContainerScreen<PaintingMenu> 
     private static final int TANK_X = (WIDTH - (FacePaint.COLORS - 1) * STRIDE - SWATCH_SIZE) / 2;
     private static final int TANK_Y = 127, COUNT_Y = TANK_Y + SWATCH_SIZE + 5;
     private int selected = DyeColor.WHITE.getId();
+    private int columns = FacePaint.SIDE;
     private int lastCell = -1;
     private float yaw;
     private float tilt = 30;
@@ -135,6 +136,9 @@ public final class PaintingScreen extends AbstractContainerScreen<PaintingMenu> 
         if (!ItemStack.isSameItemSameComponents(pot, cached)) {
             cached = pot.copy();
             Pottery pottery = PotteryItem.read(pot);
+            int nextColumns = pot.isEmpty() ? FacePaint.SIDE : pottery.paintColumns();
+            if (columns != nextColumns) tilt = pottery.isPlate() ? 65 : 30;
+            columns = nextColumns;
             pattern = pot.isEmpty() ? FacePaint.EMPTY : pottery.paint();
             preview = pot.isEmpty() ? null : PotteryPreview.rotatablePot(pottery, PREVIEW_WIDTH, PREVIEW_HEIGHT, tilt);
             dye = PotteryItem.dye(pot);
@@ -148,11 +152,18 @@ public final class PaintingScreen extends AbstractContainerScreen<PaintingMenu> 
             graphics.fill(x+slot.x, y+slot.y, x+slot.x+16, y+slot.y+16, 0xFF9B9087);
         }
         int clay = dye == null ? 0xFF92583E : 0xFF000000 | Sprites.dyeTint(dye);
-        graphics.fill(x+GRID_X-1, y+GRID_Y-1, x+GRID_X+97, y+GRID_Y+97, 0xFF594236);
-        for (int i = 0; i < FacePaint.CELLS; i++) {
-            int color = pattern.color(i);
-            int px = x+GRID_X+(i%16)*PIXEL, py = y+GRID_Y+(i/16)*PIXEL;
-            graphics.fill(px, py, px+PIXEL-1, py+PIXEL-1, color < 0 ? clay : 0xFF000000 | FacePaint.rgb(color));
+        int gridLeft = x + gridX(), gridTop = y + GRID_Y;
+        graphics.fill(gridLeft-1, gridTop-1, gridLeft+columns*PIXEL+1, gridTop+FacePaint.SIDE*PIXEL+1, 0xFF594236);
+        for (int row = 0; row < FacePaint.SIDE; row++) {
+            for (int column = 0; column < columns; column++) {
+                int color = pattern.color(paintCell(column, row));
+                int px = gridLeft + column*PIXEL, py = gridTop + row*PIXEL;
+                graphics.fill(px, py, px+PIXEL-1, py+PIXEL-1, color < 0 ? clay : 0xFF000000 | FacePaint.rgb(color));
+            }
+        }
+        if (columns < FacePaint.SIDE) {
+            graphics.text(font, label("center"), gridLeft+columns*PIXEL+4, gridTop, 0xFF51473D, false);
+            graphics.text(font, label("rim"), gridLeft+columns*PIXEL+4, gridTop+FacePaint.SIDE*PIXEL-font.lineHeight, 0xFF51473D, false);
         }
         int previewX = x+PREVIEW_X, previewY = y+PREVIEW_Y;
         graphics.fillGradient(previewX, previewY, previewX+PREVIEW_WIDTH, previewY+PREVIEW_HEIGHT, 0xFF704B3F, 0xFFA67859);
@@ -223,9 +234,19 @@ public final class PaintingScreen extends AbstractContainerScreen<PaintingMenu> 
         //graphics.renderComponentTooltip(font, lines, mx, my);
     }
 
+    private int gridX() {
+        return GRID_X + (FacePaint.SIDE - columns)*PIXEL/2;
+    }
+
+    private int paintCell(int column, int row) {
+        // A plate's existing 64 pixels are stored one radial column at a time.
+        return columns == FacePaint.SIDE ? row*FacePaint.SIDE + column : column*FacePaint.SIDE + row;
+    }
+
     private int cellAt(double x, double y) {
-        int dx = (int)Math.floor(x-leftPos-GRID_X), dy = (int)Math.floor(y-topPos-GRID_Y);
-        return dx >= 0 && dy >= 0 && dx < 16*PIXEL && dy < 16*PIXEL ? dy/PIXEL*16 + dx/PIXEL : -1;
+        int dx = (int)Math.floor(x-leftPos-gridX()), dy = (int)Math.floor(y-topPos-GRID_Y);
+        return dx >= 0 && dy >= 0 && dx < columns*PIXEL && dy < FacePaint.SIDE*PIXEL
+                ? paintCell(dx/PIXEL, dy/PIXEL) : -1;
     }
 
     private static Component colorName(int color) {

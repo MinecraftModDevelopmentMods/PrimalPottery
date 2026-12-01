@@ -108,6 +108,15 @@ public final class Mesh {
         }
     }
 
+    void scaleWidth(double centerX, double centerZ, double scale) {
+        for (Quad quad : quads) {
+            for (int v = 0; v < 4; v++) {
+                quad.x[v] = (float) (centerX + (quad.x[v] - centerX) * scale);
+                quad.z[v] = (float) (centerZ + (quad.z[v] - centerZ) * scale);
+            }
+        }
+    }
+
     public void add(Mesh other) {
         this.quads.addAll(other.quads);
     }
