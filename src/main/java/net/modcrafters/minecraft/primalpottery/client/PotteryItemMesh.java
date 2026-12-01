@@ -33,8 +33,14 @@ public final class PotteryItemMesh {
 
     public static Prepared prepare(Pottery pottery, boolean closed, boolean raw, @Nullable String dye) {
         List<PotteryDisc> discs = pottery.discs();
-        Mesh vessel = new Mesh();
-        vessel.vessel(0, 0, 0, discs, raw ? Mesh.Texture.CLAY : Mesh.Texture.FIRED_CLAY);
+        Mesh vessel;
+        if (raw) {
+            vessel = new Mesh();
+            vessel.vessel(0, 0, 0, discs, Mesh.Texture.CLAY);
+            vessel.fitSprite();
+        } else {
+            vessel = Mesh.firedVessel(0, 0, 0, pottery);
+        }
         double height = 0;
         double radius = 0;
         for (PotteryDisc disc : discs) {
@@ -51,7 +57,6 @@ public final class PotteryItemMesh {
                 radius = Math.max(radius, cover.radius());
             }
         }
-        vessel.fitSprite();
         if (lid != null) {
             lid.fitSprite();
         }

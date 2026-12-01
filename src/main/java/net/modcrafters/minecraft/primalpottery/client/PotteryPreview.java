@@ -84,7 +84,7 @@ public final class PotteryPreview {
         pose.scale(model.scale(), -model.scale(), model.scale());
         orient(pose, model, spin);
         MultiBufferSource.BufferSource buffers = graphics.bufferSource();
-        RenderType type = RenderType.entitySolid(Sprites.blocks());
+        RenderType type = RenderType.entityCutout(Sprites.blocks());
         drawMeshes(model, dye, buffers.getBuffer(type), pose.last());
         buffers.endBatch(type);
         if (fluid != null) {
@@ -97,16 +97,24 @@ public final class PotteryPreview {
     }
 
     static Model model(List<PotteryDisc> discs, int width, int height) {
-        return model(discs, width, height, null, false);
+        return model(new Pottery(discs), width, height, null, false);
     }
 
-    static Model model(List<PotteryDisc> discs, int width, int height, Pottery.@Nullable Cover cover, boolean closed) {
-        Mesh mesh = new Mesh();
-        mesh.vessel(0, 0, 0, discs, Mesh.Texture.FIRED_CLAY);
-        mesh.fitSprite();
+    static Model rotatablePot(Pottery pottery, int width, int height, float tilt) {
+        double vesselHeight = pottery.height();
+        double diameter = 2 * pottery.discs().stream().mapToDouble(PotteryDisc::radius).max().orElse(0);
+        // Fit the full rotation once so a wide bowl or tall vase stays in frame at any tilt.
+        double fit = Math.min((width-4) / Math.max(1, diameter),
+                (height-4) / Math.max(1, Math.hypot(diameter, vesselHeight)));
+        return new Model(Mesh.firedVessel(0, 0, 0, pottery), 0, (float) (vesselHeight / 2),
+                (float) fit, 0, null, tilt, CENTER);
+    }
+
+    static Model model(Pottery pottery, int width, int height, Pottery.@Nullable Cover cover, boolean closed) {
+        Mesh mesh = Mesh.firedVessel(0, 0, 0, pottery);
         double vesselHeight = 0;
         double radius = 0;
-        for (PotteryDisc disc : discs) {
+        for (PotteryDisc disc : pottery.discs()) {
             vesselHeight += disc.height();
             radius = Math.max(radius, disc.radius());
         }
@@ -117,7 +125,10 @@ public final class PotteryPreview {
             Mesh lid = new Mesh();
             lid.cover(closed ? 0 : beside, closed ? 0 : -cover.top() - cover.layer(), 0, cover, Mesh.Texture.FIRED_CLAY);
             lid.fitSprite();
-            mesh.quads().addAll(lid.quads());
+            Mesh pair = new Mesh();
+            pair.add(mesh);
+            pair.add(lid);
+            mesh = pair;
             // Frame both states at the same scale. Center the pair while the lid is beside the pot.
             sceneWidth = radius + beside + cover.radius();
             centerX = closed ? 0 : sceneWidth / 2 - radius;
@@ -159,6 +170,9 @@ public final class PotteryPreview {
     }
 
     record Model(Mesh mesh, float centerX, float centerY, float scale, float offsetY, @Nullable Mesh ground, float tilt, List<Vec3> centers) {
+        Model withTilt(float angle) {
+            return new Model(mesh, centerX, centerY, scale, offsetY, ground, angle, centers);
+        }
     }
 
     //? if >=26.1 {
@@ -212,7 +226,7 @@ public final class PotteryPreview {
             orient(pose, state.model(), state.spin());
             collector.submitCustomGeometry(
                     pose,
-                    RenderTypes.entitySolid(Sprites.blocks()),
+                    RenderTypes.entityCutoutCull(Sprites.blocks()),
                     (entry, buffer) -> drawMeshes(state.model(), state.dye(), buffer, entry)
             );
             var fluid = state.fluid();

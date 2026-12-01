@@ -54,7 +54,7 @@ public final class PotterySpecialRenderer implements SpecialModelRenderer<Potter
         poseStack.scale(scale, scale, scale);
         collector.submitCustomGeometry(
                 poseStack,
-                RenderTypes.entitySolid(Sprites.blocks()),
+                RenderTypes.entityCutoutCull(Sprites.blocks()),
                 (pose, buffer) -> Sprites.draw(prepared.vessel(), prepared.lid(), buffer, pose, light, prepared.texture(), prepared.color())
         );
         drawFluid(drawn, poseStack, collector, light);
@@ -95,16 +95,16 @@ public final class PotterySpecialRenderer implements SpecialModelRenderer<Potter
         boolean raw = stack.is(ModItems.RAW_POTTERY);
         Pottery pottery = PotteryItem.read(stack);
         VesselContents contents = raw ? VesselContents.EMPTY : PotteryItem.contents(stack);
-        return new Icon(pottery.size(), pottery.discs(), !raw && PotteryItem.lid(stack), raw, PotteryItem.dye(stack), contents);
+        return new Icon(pottery.size(), pottery.discs(), pottery.paint(), !raw && PotteryItem.lid(stack), raw, PotteryItem.dye(stack), contents);
     }
 
-    public record Icon(Pottery.Size size, List<PotteryDisc> discs, boolean closed, boolean raw, @Nullable String dye, VesselContents contents) {
+    public record Icon(Pottery.Size size, List<PotteryDisc> discs, net.modcrafters.minecraft.primalpottery.pottery.FacePaint paint, boolean closed, boolean raw, @Nullable String dye, VesselContents contents) {
         Pottery pottery() {
-            return new Pottery(this.size, this.discs);
+            return new Pottery(this.size, this.discs, this.paint);
         }
 
         static Icon fallback() {
-            return new Icon(Pottery.Size.SMALL, Pottery.display().discs(), false, false, null, VesselContents.EMPTY);
+            return new Icon(Pottery.Size.SMALL, Pottery.display().discs(), net.modcrafters.minecraft.primalpottery.pottery.FacePaint.EMPTY, false, false, null, VesselContents.EMPTY);
         }
     }
 

@@ -42,14 +42,32 @@ public final class Pottery {
     // The clay mesh uses regular octagons whose vertices lie on the disc radius.
     private static final double CAVITY_AREA_FACTOR = 2 * Math.sqrt(2);
     private final List<PotteryDisc> discs;
+    private final FacePaint paint;
 
     public Pottery(List<PotteryDisc> discs) {
         this(Size.SMALL, discs);
     }
 
     public Pottery(Size size, List<PotteryDisc> discs) {
+        this(size, discs, false);
+    }
+
+    public Pottery(Size size, List<PotteryDisc> discs, boolean flowerPaint) {
+        this(size, discs, flowerPaint ? FacePaint.FLOWER : FacePaint.EMPTY);
+    }
+
+    public Pottery(Size size, List<PotteryDisc> discs, FacePaint paint) {
         this.size = size;
         this.discs = List.copyOf(discs);
+        this.paint = paint;
+    }
+
+    public boolean hasFlowerPaint() {
+        return FacePaint.FLOWER.equals(this.paint);
+    }
+
+    public FacePaint paint() {
+        return this.paint;
     }
 
     public Size size() {
@@ -232,6 +250,11 @@ public final class Pottery {
             list.add(discTag);
         }
         tag.put("discs", list);
+        if (this.hasFlowerPaint()) {
+            tag.putString("paint", "flower");
+        } else if (!FacePaint.EMPTY.equals(this.paint)) {
+            tag.putString("paint", this.paint.pixels());
+        }
         if (this.size == Size.LARGE) {
             tag.putBoolean("large", true);
         }
@@ -260,7 +283,8 @@ public final class Pottery {
             }
             discs.add(new PotteryDisc(Nbt.getDouble(discTag, "height"), radius, inner));
         }
-        return validProfile(size, discs) ? new Pottery(size, discs) : null;
+        String paint = Nbt.getString(tag, "paint");
+        return validProfile(size, discs) ? new Pottery(size, discs, "flower".equals(paint) ? FacePaint.FLOWER : FacePaint.read(paint)) : null;
     }
 
     /** The pot a wheel forms: the installed template, or the plain vase when none is installed. */

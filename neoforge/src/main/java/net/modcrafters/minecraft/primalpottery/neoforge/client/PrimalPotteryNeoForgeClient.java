@@ -48,6 +48,8 @@ public final class PrimalPotteryNeoForgeClient {
     }
 
     public static void register(IEventBus modBus) {
+        modBus.addListener((net.neoforged.neoforge.client.event.RegisterMenuScreensEvent event) ->
+                event.register(net.modcrafters.minecraft.primalpottery.menu.PaintingMenu.TYPE, net.modcrafters.minecraft.primalpottery.client.PaintingScreen::new));
         modBus.addListener((RegisterParticleProvidersEvent event) ->
                 event.registerSpecial(ClayFleck.TYPE, new ClayFleckProvider()));
         TemplateSync.sender = (mainHand, discs) -> {
@@ -89,6 +91,8 @@ public final class PrimalPotteryNeoForgeClient {
     }
 
     public static void registerGame(IEventBus gameBus) {
+        gameBus.addListener((net.neoforged.neoforge.client.event.ClientPlayerNetworkEvent.LoggingOut event) ->
+                net.minecraft.client.Minecraft.getInstance().execute(net.modcrafters.minecraft.primalpottery.client.PaintAtlas::clear));
         //? if >=26.1 {
         gameBus.addListener(PrimalPotteryNeoForgeClient::outline);
         //?} else {

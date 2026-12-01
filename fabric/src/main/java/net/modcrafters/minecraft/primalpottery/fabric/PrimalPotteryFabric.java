@@ -26,6 +26,9 @@ import net.modcrafters.minecraft.primalpottery.network.TemplateSync;
 public class PrimalPotteryFabric implements ModInitializer {
     @Override
     public void onInitialize() {
+        net.modcrafters.minecraft.primalpottery.menu.PaintingMenu.TYPE = Registry.register(BuiltInRegistries.MENU,
+                net.modcrafters.minecraft.primalpottery.Ids.of("painting_table"),
+                new net.minecraft.world.inventory.MenuType<>(net.modcrafters.minecraft.primalpottery.menu.PaintingMenu::new, net.minecraft.world.flag.FeatureFlags.VANILLA_SET));
         Registry.register(BuiltInRegistries.PARTICLE_TYPE, ClayFleck.ID, ClayFleck.TYPE);
         ModBlocks.register((id, block) -> Registry.register(BuiltInRegistries.BLOCK, id, block));
         ModBlockEntities.register((id, type) -> Registry.register(BuiltInRegistries.BLOCK_ENTITY_TYPE, id, type));

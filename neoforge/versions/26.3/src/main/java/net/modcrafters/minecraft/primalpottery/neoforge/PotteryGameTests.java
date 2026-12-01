@@ -318,6 +318,12 @@ public final class PotteryGameTests {
                 new ItemStack(Items.STICK), new ItemStack(Items.STONE_SLAB), new ItemStack(Items.STICK)));
         helper.assertTrue(recipes.getRecipeFor(RecipeType.CRAFTING, wheel, helper.getLevel()).orElseThrow()
                 .value().assemble(wheel).is(ModItems.WHEEL), "survival wheel recipe");
+        CraftingInput table = CraftingInput.of(3, 3, List.of(
+                ItemStack.EMPTY, new ItemStack(Items.DYE.pick(DyeColor.WHITE)), new ItemStack(Items.FLOWER_POT),
+                new ItemStack(Items.OAK_PLANKS), new ItemStack(Items.BIRCH_PLANKS), new ItemStack(Items.OAK_PLANKS),
+                new ItemStack(Items.STICK), ItemStack.EMPTY, new ItemStack(Items.STICK)));
+        helper.assertTrue(recipes.getRecipeFor(RecipeType.CRAFTING, table, helper.getLevel()).orElseThrow()
+                .value().assemble(table).is(ModItems.PAINTING_TABLE), "survival painting table recipe");
         CraftingInput input = CraftingInput.of(1, 1, List.of(blueprint));
         var recipe = recipes.getRecipeFor(RecipeType.CRAFTING, input, helper.getLevel());
         helper.assertTrue(recipe.isPresent(), "no reset recipe matched the saved blueprint");
@@ -841,6 +847,7 @@ public final class PotteryGameTests {
 
     private static void vessels(GameTestHelper helper) {
         Player player = mockPlayer(helper);
+        checkPaintingTable(helper, player);
         checkPlanters(helper, player);
         Pottery jug = jug();
         int volume = jug.classify().volume();
@@ -1239,6 +1246,49 @@ public final class PotteryGameTests {
             }
         }
         return false;
+    }
+
+    private static void checkPaintingTable(GameTestHelper helper, Player player) {
+        BlockPos pos = new BlockPos(2, 1, 2);
+        helper.setBlock(pos, ModBlocks.PAINTING_TABLE);
+        var table = helper.getBlockEntity(pos, net.modcrafters.minecraft.primalpottery.block.PaintingTableEntity.class);
+        var menu = new net.modcrafters.minecraft.primalpottery.menu.PaintingMenu(1, player.getInventory(), table);
+        player.setPos(Vec3.atCenterOf(helper.absolutePos(pos)));
+        var pot = PotteryItem.stack(jug(), VesselContents.of(Fluids.WATER, 1), true);
+        menu.getSlot(0).set(pot);
+        int red = DyeColor.RED.getId();
+        int action = net.modcrafters.minecraft.primalpottery.menu.PaintingMenu.stroke(0, red);
+        helper.assertFalse(menu.clickMenuButton(player, action), "painted without dye");
+        player.getInventory().setItem(9, new ItemStack(net.modcrafters.minecraft.primalpottery.menu.PaintingMenu.dye(red), 2));
+        menu.broadcastChanges();
+        helper.assertValueEqual(menu.dyeCount(red), 2, "inventory dye reserve before refill");
+        for (int i = 0; i < 100; i++) {
+            helper.assertTrue(menu.clickMenuButton(player, action+i), "failed paid stroke " + i);
+        }
+        helper.assertValueEqual(table.get(red), 0, "last milliliter");
+        helper.assertValueEqual(menu.dyeCount(red), 1, "inventory dye reserve after refill");
+        helper.assertValueEqual(player.getInventory().getItem(9).getCount(), 1, "premature refill");
+        helper.assertFalse(menu.clickMenuButton(player, action), "charged for an identical square");
+        helper.assertTrue(menu.clickMenuButton(player, action+100), "second dye refill");
+        helper.assertValueEqual(table.get(red), 99, "paint remaining after refill");
+        helper.assertTrue(player.getInventory().getItem(9).isEmpty(), "refill duplicated dye");
+        helper.assertValueEqual(menu.dyeCount(red), 0, "spent dye still shown in reserve");
+        helper.assertTrue(menu.clickMenuButton(player, 0), "erase");
+        helper.assertValueEqual(table.get(red), 99, "erase refunded paint");
+        int blue = DyeColor.BLUE.getId();
+        table.set(blue, 1);
+        helper.assertTrue(menu.clickMenuButton(player, net.modcrafters.minecraft.primalpottery.menu.PaintingMenu.stroke(1, blue)), "replace red with blue");
+        helper.assertValueEqual(table.get(blue), 0, "repaint cost");
+        helper.assertValueEqual(table.get(red), 99, "repaint refunded old color");
+        helper.assertValueEqual(PotteryItem.read(pot).paint().color(1), blue, "saved square");
+        helper.assertTrue(menu.clickMenuButton(player, net.modcrafters.minecraft.primalpottery.menu.PaintingMenu.UNDO), "undo repaint");
+        helper.assertValueEqual(table.get(red), 98, "restoring red did not cost paint");
+        helper.assertValueEqual(table.get(blue), 0, "undo refunded blue");
+        helper.assertTrue(PotteryItem.lid(pot) && PotteryItem.contents(pot).amount() == 1, "lost vessel data while painting");
+        var loaded = new net.modcrafters.minecraft.primalpottery.block.PaintingTableEntity(helper.absolutePos(pos), table.getBlockState());
+        var tag = table.saveCustomOnly(helper.getLevel().registryAccess());
+        loaded.loadCustomOnly(TagValueInput.create(ProblemReporter.DISCARDING, helper.getLevel().registryAccess(), tag));
+        helper.assertValueEqual(loaded.get(red), 98, "persistent tank");
     }
 
     private static Player mockPlayer(GameTestHelper helper) {

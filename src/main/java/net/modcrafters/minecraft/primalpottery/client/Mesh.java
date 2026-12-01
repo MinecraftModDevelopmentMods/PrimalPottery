@@ -17,6 +17,8 @@ public final class Mesh {
         TIMBER,
         CLAY,
         FIRED_CLAY,
+        FLOWER_PAINT,
+        PIGMENT,
         MOSS,
         DIRT,
         GRASS,
@@ -33,6 +35,7 @@ public final class Mesh {
         final float ny;
         final float nz;
         final Texture texture;
+        int pigment = 0xFFFFFF;
         // XYZ per corner on curved walls. Flat faces use the face normal above.
         float[] cornerNormals;
 
@@ -48,6 +51,16 @@ public final class Mesh {
 
     public List<Quad> quads() {
         return this.quads;
+    }
+
+    static Mesh firedVessel(double x, double y, double z, Pottery pottery) {
+        if (!net.modcrafters.minecraft.primalpottery.pottery.FacePaint.EMPTY.equals(pottery.paint())) {
+            return FlowerPaint.vessel(x, y, z, pottery);
+        }
+        Mesh mesh = new Mesh();
+        mesh.vessel(x, y, z, pottery.discs(), Texture.FIRED_CLAY);
+        mesh.fitSprite();
+        return mesh;
     }
 
     public void box(double x0, double y0, double z0, double x1, double y1, double z1, Texture texture) {

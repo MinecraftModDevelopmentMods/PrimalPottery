@@ -44,7 +44,7 @@ public final class PotteryItemRenderer extends BlockEntityWithoutLevelRenderer {
         pose.translate(0.5F, 0.5F, 0.5F);
         BLOCK.getTransform(context).apply(left, pose);
         pose.translate(0.0F, -0.5F, 0.0F);
-        var buffer = buffers.getBuffer(RenderType.entitySolid(Sprites.blocks()));
+        var buffer = buffers.getBuffer(RenderType.entityCutout(Sprites.blocks()));
         PotteryItemMesh.Prepared prepared = PotteryItemMesh.prepare(stack);
         prepared.draw(pose, buffer, light, context == ItemDisplayContext.GUI);
         if (stack.is(net.modcrafters.minecraft.primalpottery.item.ModItems.POTTERY)) {

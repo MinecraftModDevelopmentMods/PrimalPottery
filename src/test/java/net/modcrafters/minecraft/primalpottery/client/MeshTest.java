@@ -14,6 +14,30 @@ import org.junit.jupiter.api.Test;
 
 class MeshTest {
     @Test
+    void flowerWrapsEachExteriorFaceOnceAcrossTheMiddleOfTheVessel() {
+        var plain = Pottery.jug();
+        var painted = new Pottery(plain.size(), plain.discs(), true);
+        assertTrue(Mesh.firedVessel(8, 0, 24, Pottery.load(plain.save())).quads().stream()
+                .noneMatch(quad -> quad.texture == Mesh.Texture.FLOWER_PAINT));
+        var mesh = Mesh.firedVessel(8, 0, 24, Pottery.load(painted.save()));
+        int faces = 0;
+        double middle = painted.height() * 0.48;
+        for (var quad : mesh.quads()) {
+            if (quad.texture != Mesh.Texture.FLOWER_PAINT) {
+                continue;
+            }
+            assertTrue(quad.nx * (quad.x[0] - 8) + quad.nz * (quad.z[0] - 24) > 0);
+            assertTrue(quad.v[3] < quad.v[0]);
+            assertEquals(0F, quad.u[0]);
+            assertEquals(16F, quad.u[1]);
+            if (quad.y[0] <= middle && quad.y[3] > middle) {
+                faces++;
+            }
+        }
+        assertEquals(8, faces);
+    }
+
+    @Test
     void wheelAtlasUsesOneTexelPerModelUnitOnEveryFace() {
         WheelModel wheel = WheelModel.load();
         for (Mesh mesh : List.of(wheel.stand(), wheel.spinning())) {

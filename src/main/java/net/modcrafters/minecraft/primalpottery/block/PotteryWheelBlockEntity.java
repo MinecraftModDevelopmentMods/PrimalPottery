@@ -251,12 +251,13 @@ public class PotteryWheelBlockEntity extends BlockEntity {
         double x = Math.cos(azimuth);
         double z = Math.sin(azimuth);
         double speed = 0.08 + 0.06 * random.nextDouble();
-        // The clay leaves tangentially in the wheel's direction of rotation, with a little outward lift.
-        level.addParticle(ClayFleck.TYPE,
+        boolean water = random.nextInt(4) == 0;
+        // Vanilla splash takes its horizontal velocity only when given zero vertical velocity, then adds lift.
+        level.addParticle(water ? net.minecraft.core.particles.ParticleTypes.SPLASH : ClayFleck.TYPE,
                 this.worldPosition.getX() + 0.5 + x * radius,
                 this.worldPosition.getY() + (WHEEL_TOP + height) / 32.0,
                 this.worldPosition.getZ() + 0.5 + z * radius,
-                0.035 * x - speed * z, 0.06 + 0.06 * random.nextDouble(), 0.035 * z + speed * x);
+                0.035 * x - speed * z, water ? 0 : 0.06 + 0.06 * random.nextDouble(), 0.035 * z + speed * x);
     }
 
     //? if >=26.1 {

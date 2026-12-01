@@ -157,7 +157,7 @@ public final class PotteryScreen extends Screen {
     }
 
     private void updatePreview() {
-        this.preview = PotteryPreview.model(this.pottery.discs(), PREVIEW_WIDTH, PREVIEW_HEIGHT,
+        this.preview = PotteryPreview.model(this.pottery, PREVIEW_WIDTH, PREVIEW_HEIGHT,
                 this.planted ? null : this.pottery.cover(), this.closed);
         this.fluid = PotteryItemMesh.fluid(this.pottery, this.contents, this.closed);
     }

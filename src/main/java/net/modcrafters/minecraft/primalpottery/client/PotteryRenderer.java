@@ -22,6 +22,7 @@ import net.minecraft.resources.Identifier;
 import net.minecraft.client.renderer.blockentity.state.BlockEntityRenderState;
 import net.modcrafters.minecraft.primalpottery.block.PotteryBlockEntity;
 import net.modcrafters.minecraft.primalpottery.pottery.Pottery;
+import net.modcrafters.minecraft.primalpottery.pottery.FacePaint;
 import net.modcrafters.minecraft.primalpottery.pottery.VesselContents;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.level.block.Block;
@@ -97,6 +98,7 @@ public final class PotteryRenderer implements BlockEntityRenderer<PotteryBlockEn
             net.minecraft.client.renderer.SubmitNodeCollector collector,
             net.minecraft.client.renderer.state.level.CameraRenderState camera
     ) {
+        PlacedPot[] bodies = bodies(state.slots, state.lids);
         List<FluidDraw> draws = fluids(state.slots, state.contents);
         boolean solidFluid = has(draws, true);
         boolean translucent = has(draws, false);
@@ -108,13 +110,20 @@ public final class PotteryRenderer implements BlockEntityRenderer<PotteryBlockEn
         if (occupied(state.slots) || solidFluid) {
             collector.submitCustomGeometry(
                     poseStack,
-                    net.minecraft.client.renderer.rendertype.RenderTypes.entitySolid(Sprites.blocks()),
+                    net.minecraft.client.renderer.rendertype.RenderTypes.entityCutoutCull(Sprites.blocks()),
                     (pose, buffer) -> {
-                        drawClay(state.slots, state.lids, state.dyes, buffer, pose, state.lightCoords);
+                        drawClay(bodies, state.lids, state.dyes, buffer, pose, state.lightCoords);
                         drawSoil(state.plantings, buffer, pose, state.lightCoords);
                         drawFluids(draws, buffer, pose, state.lightCoords, true);
                     }
             );
+        }
+        for (PlacedPot body : bodies) {
+            if (body != null && body.tile != null) {
+                collector.submitCustomGeometry(poseStack,
+                        net.minecraft.client.renderer.rendertype.RenderTypes.entityCutoutCull(body.tile.page().texture),
+                        (pose, buffer) -> Sprites.drawPaint(body.paint, body.tile, buffer, pose, state.lightCoords));
+            }
         }
         if (translucent) {
             collector.submitCustomGeometry(
@@ -156,20 +165,29 @@ public final class PotteryRenderer implements BlockEntityRenderer<PotteryBlockEn
             int light,
             int overlay
     ) {
-        List<Planting> plantings = plantings(blockEntity.slots(), blockEntity);
-        List<FluidDraw> draws = fluids(blockEntity.slots(), blockEntity.contents());
+        var slots = blockEntity.slots();
+        var lids = blockEntity.lids();
+        PlacedPot[] bodies = bodies(slots, lids);
+        List<Planting> plantings = plantings(slots, blockEntity);
+        List<FluidDraw> draws = fluids(slots, blockEntity.contents());
         boolean solidFluid = has(draws, true);
         boolean translucent = has(draws, false);
-        if (!occupied(blockEntity.slots()) && !solidFluid && !translucent) {
+        if (!occupied(slots) && !solidFluid && !translucent) {
             return;
         }
         poseStack.pushPose();
         poseStack.scale(1 / 32.0F, 1 / 32.0F, 1 / 32.0F);
-        if (occupied(blockEntity.slots()) || solidFluid) {
-            var buffer = buffers.getBuffer(net.minecraft.client.renderer.RenderType.entitySolid(Sprites.blocks()));
-            drawClay(blockEntity.slots(), blockEntity.lids(), blockEntity.dyes(), buffer, poseStack.last(), light);
+        if (occupied(slots) || solidFluid) {
+            var buffer = buffers.getBuffer(net.minecraft.client.renderer.RenderType.entityCutout(Sprites.blocks()));
+            drawClay(bodies, lids, blockEntity.dyes(), buffer, poseStack.last(), light);
             drawSoil(plantings, buffer, poseStack.last(), light);
             drawFluids(draws, buffer, poseStack.last(), light, true);
+        }
+        for (PlacedPot body : bodies) {
+            if (body != null && body.tile != null) {
+                var type = net.minecraft.client.renderer.RenderType.entityCutout(body.tile.page().texture);
+                Sprites.drawPaint(body.paint, body.tile, buffers.getBuffer(type), poseStack.last(), light);
+            }
         }
         if (translucent) {
             var buffer = buffers.getBuffer(net.minecraft.client.renderer.RenderType.entityTranslucent(Sprites.blocks()));
@@ -331,35 +349,63 @@ public final class PotteryRenderer implements BlockEntityRenderer<PotteryBlockEn
         return false;
     }
 
-    private static void drawClay(
-            Pottery[] slots, boolean[] lids, String[] dyes, com.mojang.blaze3d.vertex.VertexConsumer buffer, PoseStack.Pose pose, int light
-    ) {
-        if (slots == null) {
-            return;
-        }
-        for (int index = 0; index < slots.length; index++) {
-            Pottery pottery = slots[index];
-            if (pottery == null) {
-                continue;
-            }
-            String dye = dyes != null && index < dyes.length ? dyes[index] : null;
-            Identifier texture = Sprites.clayTexture(dye);
-            int color = Sprites.dyeTint(dye);
-            AABB box = PotteryBlockEntity.box(index, pottery.size());
-            double x = box.getCenter().x * 32;
-            double z = box.getCenter().z * 32;
-            Mesh vessel = new Mesh();
+    // Pottery is immutable. Entries go away with the loaded pots, regardless of how many are on screen.
+    private final Map<Pottery, PlacedPot[]> placed = new WeakHashMap<>();
+
+    private static final class PlacedPot {
+        final Mesh vessel = new Mesh();
+        Mesh lid;
+        Mesh paint;
+        PaintAtlas.Tile tile;
+
+        PlacedPot(Pottery pottery, double x, double z) {
             vessel.vessel(x, 0, z, pottery.discs(), Mesh.Texture.FIRED_CLAY);
             vessel.fitSprite();
-            boolean closed = lids != null && index < lids.length && lids[index];
-            Pottery.Cover cover = closed ? pottery.cover() : null;
-            Mesh lid = null;
-            if (cover != null) {
-                lid = new Mesh();
-                lid.cover(x, 0, z, cover, Mesh.Texture.FIRED_CLAY);
-                lid.fitSprite();
+            if (!FacePaint.EMPTY.equals(pottery.paint())) {
+                Mesh overlay = FlowerPaint.overlay(vessel, x, 0, z, pottery);
+                if (pottery.hasFlowerPaint()) {
+                    vessel.add(overlay);
+                } else {
+                    paint = overlay;
+                    tile = PaintAtlas.acquire(pottery.paint());
+                }
             }
-            Sprites.draw(vessel, lid, buffer, pose, light, texture, color);
+        }
+    }
+
+    private PlacedPot[] bodies(Pottery[] slots, boolean[] lids) {
+        PlacedPot[] result = new PlacedPot[slots.length];
+        for (int i = 0; i < slots.length; i++) {
+            Pottery pottery = slots[i];
+            if (pottery == null) continue;
+            PlacedPot[] positions = placed.computeIfAbsent(pottery, unused -> new PlacedPot[PotteryBlockEntity.SLOTS]);
+            if (positions[i] == null || lids[i] && positions[i].lid == null) {
+                var center = PotteryBlockEntity.box(i, pottery.size()).getCenter();
+                double x = center.x * 32, z = center.z * 32;
+                if (positions[i] == null) positions[i] = new PlacedPot(pottery, x, z);
+                if (lids[i]) {
+                    var cover = pottery.cover();
+                    Mesh lid = new Mesh();
+                    if (cover != null) {
+                        lid.cover(x, 0, z, cover, Mesh.Texture.FIRED_CLAY);
+                        lid.fitSprite();
+                    }
+                    positions[i].lid = lid;
+                }
+            }
+            result[i] = positions[i];
+        }
+        return result;
+    }
+
+    private static void drawClay(
+            PlacedPot[] bodies, boolean[] lids, String[] dyes, com.mojang.blaze3d.vertex.VertexConsumer buffer, PoseStack.Pose pose, int light
+    ) {
+        for (int i = 0; i < bodies.length; i++) {
+            PlacedPot body = bodies[i];
+            if (body != null) {
+                Sprites.draw(body.vessel, lids[i] ? body.lid : null, buffer, pose, light, Sprites.clayTexture(dyes[i]), Sprites.dyeTint(dyes[i]));
+            }
         }
     }
 

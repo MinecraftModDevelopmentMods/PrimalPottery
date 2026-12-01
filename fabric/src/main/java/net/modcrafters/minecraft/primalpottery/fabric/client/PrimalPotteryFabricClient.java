@@ -3,6 +3,7 @@ package net.modcrafters.minecraft.primalpottery.fabric.client;
 import net.fabricmc.api.ClientModInitializer;
 import net.fabricmc.fabric.api.client.particle.v1.ParticleProviderRegistry;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
+import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
 import net.fabricmc.fabric.api.client.rendering.v1.BlockEntityRendererRegistry;
 import net.fabricmc.fabric.api.client.rendering.v1.PictureInPictureRendererRegistry;
 import net.fabricmc.fabric.api.client.rendering.v1.level.LevelRenderEvents;
@@ -18,6 +19,7 @@ import net.modcrafters.minecraft.primalpottery.block.ModBlockEntities;
 import net.modcrafters.minecraft.primalpottery.client.ClayFleckProvider;
 import net.modcrafters.minecraft.primalpottery.particle.ClayFleck;
 import net.modcrafters.minecraft.primalpottery.client.PotteryPreview;
+import net.modcrafters.minecraft.primalpottery.client.PaintAtlas;
 import net.modcrafters.minecraft.primalpottery.client.PotterySpecialRenderer;
 import net.modcrafters.minecraft.primalpottery.network.LidPayload;
 import net.modcrafters.minecraft.primalpottery.network.LidSync;
@@ -32,6 +34,8 @@ import net.modcrafters.minecraft.primalpottery.pottery.Placement;
 public class PrimalPotteryFabricClient implements ClientModInitializer {
     @Override
     public void onInitializeClient() {
+        net.minecraft.client.gui.screens.MenuScreens.register(net.modcrafters.minecraft.primalpottery.menu.PaintingMenu.TYPE,
+                net.modcrafters.minecraft.primalpottery.client.PaintingScreen::new);
         ParticleProviderRegistry.getInstance().register(ClayFleck.TYPE, new ClayFleckProvider());
         TemplateSync.sender = (mainHand, discs) -> ClientPlayNetworking.send(new TemplatePayload(mainHand, discs));
         LidSync.sender = (mainHand, closed) -> ClientPlayNetworking.send(new LidPayload(mainHand, closed));
@@ -41,6 +45,7 @@ public class PrimalPotteryFabricClient implements ClientModInitializer {
         SpecialModelRenderers.ID_MAPPER.put(Ids.of("pottery"), PotterySpecialRenderer.Unbaked.MAP_CODEC);
         BlockEntityRendererRegistry.register(ModBlockEntities.WHEEL, context -> new WheelRenderer());
         BlockEntityRendererRegistry.register(ModBlockEntities.POTTERY, PotteryRenderer::new);
+        ClientPlayConnectionEvents.DISCONNECT.register((handler, client) -> client.execute(PaintAtlas::clear));
         LevelRenderEvents.BEFORE_BLOCK_OUTLINE.register((context, outline) -> {
             Minecraft minecraft = Minecraft.getInstance();
             if (minecraft.level == null || minecraft.player == null) {

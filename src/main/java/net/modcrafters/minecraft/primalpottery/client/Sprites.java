@@ -16,6 +16,8 @@ import org.jspecify.annotations.Nullable;
 public final class Sprites {
     private static final Identifier FIRED_CLAY = Ids.of("block/fired_clay");
     private static final Identifier DYED_CLAY = Ids.of("block/dyed_clay");
+    private static final Identifier FLOWER = Ids.of("block/flower_paint");
+    private static final Identifier PIGMENT = Ids.of("block/paint_pigment");
 
     private Sprites() {
     }
@@ -25,6 +27,8 @@ public final class Sprites {
             case WHEEL_ATLAS -> Ids.of("block/pottery_wheel");
             case TIMBER -> Ids.of("block/oiled_timber");
             case FIRED_CLAY -> FIRED_CLAY;
+            case FLOWER_PAINT -> FLOWER;
+            case PIGMENT -> PIGMENT;
             case CLAY -> Ids.of("minecraft", "block/terracotta");
             case MOSS -> Ids.of("minecraft", "block/moss_block");
             case DIRT -> Ids.of("minecraft", "block/dirt");
@@ -171,7 +175,11 @@ public final class Sprites {
 
     private static void write(Mesh mesh, @Nullable TextureAtlasSprite forced, VertexConsumer buffer, PoseStack.Pose pose, int light, int red, int green, int blue, int alpha, boolean shade) {
         for (Mesh.Quad quad : mesh.quads()) {
-            TextureAtlasSprite sprite = forced == null ? get(quad.texture) : forced;
+            boolean paint = quad.texture == Mesh.Texture.FLOWER_PAINT || quad.texture == Mesh.Texture.PIGMENT;
+            TextureAtlasSprite sprite = forced == null || paint ? get(quad.texture) : forced;
+            int r = paint ? (quad.pigment >> 16) & 255 : red;
+            int g = paint ? (quad.pigment >> 8) & 255 : green;
+            int b = paint ? quad.pigment & 255 : blue;
             float[] normals = quad.cornerNormals;
             float flatShade = shade && normals == null ? faceShade(quad.nx, quad.ny, quad.nz) : 1.0F;
             for (int vertex = 0; vertex < 4; vertex++) {
@@ -185,7 +193,7 @@ public final class Sprites {
                         : flatShade;
                 put(buffer, pose, quad.x[vertex], quad.y[vertex], quad.z[vertex],
                         sampleU(sprite, quad.u[vertex]), sampleV(sprite, quad.v[vertex]), light,
-                        (int) (red * brightness), (int) (green * brightness), (int) (blue * brightness), alpha, nx, ny, nz);
+                        (int) (r * brightness), (int) (g * brightness), (int) (b * brightness), alpha, nx, ny, nz);
             }
         }
     }
@@ -221,6 +229,18 @@ public final class Sprites {
 
     private static float sampleU(TextureAtlasSprite sprite, float unit) {
         return sprite.getU(unit / 16.0F);
+    }
+
+    static void drawPaint(Mesh overlay, PaintAtlas.Tile tile, VertexConsumer buffer, PoseStack.Pose pose, int light) {
+        tile.page().upload();
+        for (Mesh.Quad quad : overlay.quads()) {
+            for (int v = 0; v < 4; v++) {
+                float u = (tile.x() + quad.u[v]) / PaintAtlas.SIZE;
+                float t = (tile.y() + quad.v[v]) / PaintAtlas.SIZE;
+                put(buffer, pose, quad.x[v], quad.y[v], quad.z[v], u, t, light, 255, 255, 255, 255,
+                        quad.cornerNormals[3*v], quad.cornerNormals[3*v+1], quad.cornerNormals[3*v+2]);
+            }
+        }
     }
 
     private static float sampleV(TextureAtlasSprite sprite, float unit) {
