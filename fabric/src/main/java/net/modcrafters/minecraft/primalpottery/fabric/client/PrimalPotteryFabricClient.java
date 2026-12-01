@@ -1,6 +1,7 @@
 package net.modcrafters.minecraft.primalpottery.fabric.client;
 
 import net.fabricmc.api.ClientModInitializer;
+import net.fabricmc.fabric.api.client.particle.v1.ParticleProviderRegistry;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
 import net.fabricmc.fabric.api.client.rendering.v1.BlockEntityRendererRegistry;
 import net.fabricmc.fabric.api.client.rendering.v1.PictureInPictureRendererRegistry;
@@ -14,6 +15,8 @@ import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.shapes.Shapes;
 import net.modcrafters.minecraft.primalpottery.Ids;
 import net.modcrafters.minecraft.primalpottery.block.ModBlockEntities;
+import net.modcrafters.minecraft.primalpottery.client.ClayFleckProvider;
+import net.modcrafters.minecraft.primalpottery.particle.ClayFleck;
 import net.modcrafters.minecraft.primalpottery.client.PotteryPreview;
 import net.modcrafters.minecraft.primalpottery.client.PotterySpecialRenderer;
 import net.modcrafters.minecraft.primalpottery.network.LidPayload;
@@ -29,6 +32,7 @@ import net.modcrafters.minecraft.primalpottery.pottery.Placement;
 public class PrimalPotteryFabricClient implements ClientModInitializer {
     @Override
     public void onInitializeClient() {
+        ParticleProviderRegistry.getInstance().register(ClayFleck.TYPE, new ClayFleckProvider());
         TemplateSync.sender = (mainHand, discs) -> ClientPlayNetworking.send(new TemplatePayload(mainHand, discs));
         LidSync.sender = (mainHand, closed) -> ClientPlayNetworking.send(new LidPayload(mainHand, closed));
         PlacedLidSync.sender = (pos, slot, closed) -> ClientPlayNetworking.send(new PlacedLidPayload(pos, slot, closed));

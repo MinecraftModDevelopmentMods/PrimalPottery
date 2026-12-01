@@ -14,6 +14,7 @@ import net.modcrafters.minecraft.primalpottery.block.ModBlocks;
 import net.modcrafters.minecraft.primalpottery.block.PotteryBlock;
 import net.modcrafters.minecraft.primalpottery.item.ModItems;
 import net.modcrafters.minecraft.primalpottery.item.ModTab;
+import net.modcrafters.minecraft.primalpottery.particle.ClayFleck;
 import net.modcrafters.minecraft.primalpottery.recipe.ModRecipes;
 import net.modcrafters.minecraft.primalpottery.network.LidPayload;
 import net.modcrafters.minecraft.primalpottery.network.LidSync;
@@ -25,6 +26,7 @@ import net.modcrafters.minecraft.primalpottery.network.TemplateSync;
 public class PrimalPotteryFabric implements ModInitializer {
     @Override
     public void onInitialize() {
+        Registry.register(BuiltInRegistries.PARTICLE_TYPE, ClayFleck.ID, ClayFleck.TYPE);
         ModBlocks.register((id, block) -> Registry.register(BuiltInRegistries.BLOCK, id, block));
         ModBlockEntities.register((id, type) -> Registry.register(BuiltInRegistries.BLOCK_ENTITY_TYPE, id, type));
         ModItems.register((id, item) -> Registry.register(BuiltInRegistries.ITEM, id, item));

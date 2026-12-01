@@ -9,6 +9,7 @@ import net.minecraft.network.protocol.game.ClientboundBlockEntityDataPacket;
 import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
@@ -16,8 +17,10 @@ import net.minecraft.world.phys.AABB;
 import net.modcrafters.minecraft.primalpottery.item.ModItems;
 import net.modcrafters.minecraft.primalpottery.item.RawPotteryItem;
 import net.modcrafters.minecraft.primalpottery.item.TemplateItem;
+import net.modcrafters.minecraft.primalpottery.particle.ClayFleck;
 import net.modcrafters.minecraft.primalpottery.pottery.Nbt;
 import net.modcrafters.minecraft.primalpottery.pottery.Pottery;
+import net.modcrafters.minecraft.primalpottery.pottery.PotteryProfile;
 import org.jspecify.annotations.Nullable;
 
 public class PotteryWheelBlockEntity extends BlockEntity {
@@ -213,6 +216,9 @@ public class PotteryWheelBlockEntity extends BlockEntity {
         boolean finished = false;
         if (this.hasClay && this.clayProgress < 1) {
             this.clayProgress = Math.min(1, this.clayProgress + 0.01F);
+            if (this.level != null && this.level.isClientSide() && this.level.getRandom().nextInt(3) == 0) {
+                this.spitClay(this.level);
+            }
             if (this.clayProgress >= 1) {
                 this.clayProgress = 1;
                 this.spinTicks = 0;
@@ -227,6 +233,30 @@ public class PotteryWheelBlockEntity extends BlockEntity {
                 this.setChanged();
             }
         }
+    }
+
+    private void spitClay(Level level) {
+        Pottery shape = Pottery.shaped(this.start, this.formed(), this.clayProgress);
+        var wall = PotteryProfile.profile(shape.discs(), false);
+        if (wall.isEmpty()) {
+            return;
+        }
+        var random = level.getRandom();
+        double height = shape.height() * (0.25 + 0.65 * random.nextDouble());
+        double radius = PotteryProfile.sample(wall, height) / 32.0;
+        if (radius <= 0) {
+            return;
+        }
+        double azimuth = random.nextDouble() * 2 * Math.PI;
+        double x = Math.cos(azimuth);
+        double z = Math.sin(azimuth);
+        double speed = 0.08 + 0.06 * random.nextDouble();
+        // The clay leaves tangentially in the wheel's direction of rotation, with a little outward lift.
+        level.addParticle(ClayFleck.TYPE,
+                this.worldPosition.getX() + 0.5 + x * radius,
+                this.worldPosition.getY() + (WHEEL_TOP + height) / 32.0,
+                this.worldPosition.getZ() + 0.5 + z * radius,
+                0.035 * x - speed * z, 0.06 + 0.06 * random.nextDouble(), 0.035 * z + speed * x);
     }
 
     //? if >=26.1 {

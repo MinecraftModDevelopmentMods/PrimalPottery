@@ -4,6 +4,8 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.shapes.Shapes;
 import net.modcrafters.minecraft.primalpottery.block.ModBlockEntities;
+import net.modcrafters.minecraft.primalpottery.client.ClayFleckProvider;
+import net.modcrafters.minecraft.primalpottery.particle.ClayFleck;
 import net.modcrafters.minecraft.primalpottery.client.PotteryRenderer;
 import net.modcrafters.minecraft.primalpottery.client.WheelRenderer;
 import net.modcrafters.minecraft.primalpottery.network.LidPayload;
@@ -19,6 +21,7 @@ import net.neoforged.neoforge.client.network.ClientPacketDistributor;
 import net.modcrafters.minecraft.primalpottery.pottery.Placement;
 import net.neoforged.bus.api.IEventBus;
 import net.neoforged.neoforge.client.event.EntityRenderersEvent;
+import net.neoforged.neoforge.client.event.RegisterParticleProvidersEvent;
 //? if >=26.1
 import net.modcrafters.minecraft.primalpottery.client.PotteryPreview;
 //? if >=26.1
@@ -45,6 +48,8 @@ public final class PrimalPotteryNeoForgeClient {
     }
 
     public static void register(IEventBus modBus) {
+        modBus.addListener((RegisterParticleProvidersEvent event) ->
+                event.registerSpecial(ClayFleck.TYPE, new ClayFleckProvider()));
         TemplateSync.sender = (mainHand, discs) -> {
             //? if >=26.1 {
             ClientPacketDistributor.sendToServer(new TemplatePayload(mainHand, discs));

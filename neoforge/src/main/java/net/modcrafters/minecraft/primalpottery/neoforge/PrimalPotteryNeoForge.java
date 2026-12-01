@@ -8,6 +8,7 @@ import net.modcrafters.minecraft.primalpottery.block.ModBlockEntities;
 import net.modcrafters.minecraft.primalpottery.block.ModBlocks;
 import net.modcrafters.minecraft.primalpottery.item.ModItems;
 import net.modcrafters.minecraft.primalpottery.item.ModTab;
+import net.modcrafters.minecraft.primalpottery.particle.ClayFleck;
 import net.modcrafters.minecraft.primalpottery.recipe.ModRecipes;
 import net.modcrafters.minecraft.primalpottery.neoforge.client.PrimalPotteryNeoForgeClient;
 //? if >=26.1
@@ -66,6 +67,7 @@ public class PrimalPotteryNeoForge {
     }
 
     private static void registerContent(RegisterEvent event) {
+        event.register(Registries.PARTICLE_TYPE, helper -> helper.register(ClayFleck.ID, ClayFleck.TYPE));
         event.register(Registries.BLOCK, helper -> ModBlocks.register(helper::register));
         event.register(Registries.BLOCK_ENTITY_TYPE, helper -> ModBlockEntities.register(helper::register));
         event.register(Registries.ITEM, helper -> ModItems.register(helper::register));
