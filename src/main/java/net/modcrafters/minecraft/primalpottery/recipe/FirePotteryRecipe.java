@@ -1,10 +1,8 @@
 package net.modcrafters.minecraft.primalpottery.recipe;
 
 import com.mojang.serialization.MapCodec;
-import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.world.item.ItemStack;
-import net.minecraft.world.item.component.CustomData;
 import net.minecraft.world.item.crafting.AbstractCookingRecipe;
 import net.minecraft.world.item.crafting.Ingredient;
 //? if >=26.1
@@ -12,9 +10,9 @@ import net.minecraft.world.item.crafting.Recipe;
 import net.minecraft.world.item.crafting.RecipeSerializer;
 import net.minecraft.world.item.crafting.RecipeType;
 import net.minecraft.world.level.Level;
-import net.minecraft.core.component.DataComponents;
 import net.modcrafters.minecraft.primalpottery.item.ModItems;
 import net.modcrafters.minecraft.primalpottery.item.PotteryItem;
+import net.modcrafters.minecraft.primalpottery.pottery.VesselContents;
 //? if >=1.21
 import net.minecraft.world.item.crafting.SingleRecipeInput;
 
@@ -122,15 +120,6 @@ public final class FirePotteryRecipe extends AbstractCookingRecipe {
     //?}
 
     private ItemStack fired(ItemStack raw) {
-        ItemStack result = new ItemStack(ModItems.POTTERY);
-        CompoundTag tag = new CompoundTag();
-        PotteryItem.copyPottery(raw, tag);
-        String dye = PotteryItem.dye(raw);
-        if (dye != null) {
-            tag.putString("dye", dye);
-        }
-        result.set(DataComponents.CUSTOM_DATA, CustomData.of(tag));
-        PotteryItem.showColor(result, dye);
-        return result;
+        return PotteryItem.stack(PotteryItem.read(raw), VesselContents.EMPTY, false, PotteryItem.dye(raw));
     }
 }

@@ -14,6 +14,48 @@ import org.junit.jupiter.api.Test;
 
 class MeshTest {
     @Test
+    void flowerWrapsEachExteriorFaceOnceAcrossTheMiddleOfTheVessel() {
+        var plain = Pottery.jug();
+        var painted = new Pottery(plain.size(), plain.discs(), true);
+        assertTrue(Mesh.firedVessel(8, 0, 24, Pottery.load(plain.save())).quads().stream()
+                .noneMatch(quad -> quad.texture == Mesh.Texture.FLOWER_PAINT));
+        var mesh = Mesh.firedVessel(8, 0, 24, Pottery.load(painted.save()));
+        int faces = 0;
+        double middle = painted.height() * 0.48;
+        for (var quad : mesh.quads()) {
+            if (quad.texture != Mesh.Texture.FLOWER_PAINT) {
+                continue;
+            }
+            assertTrue(quad.nx * (quad.x[0] - 8) + quad.nz * (quad.z[0] - 24) > 0);
+            assertTrue(quad.v[3] < quad.v[0]);
+            assertEquals(0F, quad.u[0]);
+            assertEquals(16F, quad.u[1]);
+            if (quad.y[0] <= middle && quad.y[3] > middle) {
+                faces++;
+            }
+        }
+        assertEquals(8, faces);
+    }
+
+    @Test
+    void wheelAtlasUsesOneTexelPerModelUnitOnEveryFace() {
+        WheelModel wheel = WheelModel.load();
+        for (Mesh mesh : List.of(wheel.stand(), wheel.spinning())) {
+            assertFalse(mesh.quads().isEmpty());
+            for (Mesh.Quad quad : mesh.quads()) {
+                for (int i = 0; i < 4; i++) {
+                    assertTrue(quad.u[i] >= 0 && quad.u[i] <= 16 && quad.v[i] >= 0 && quad.v[i] <= 16);
+                    for (int j = i + 1; j < 4; j++) {
+                        double length = Math.hypot(Math.hypot(quad.x[i] - quad.x[j], quad.z[i] - quad.z[j]), quad.y[i] - quad.y[j]);
+                        double texels = Math.hypot(quad.u[i] - quad.u[j], quad.v[i] - quad.v[j]) * WheelModel.ATLAS_SIZE / 16;
+                        assertEquals(length, texels, 1e-4);
+                    }
+                }
+            }
+        }
+    }
+
+    @Test
     void stackedDiscsShareOneShell() {
         List<PotteryDisc> discs = new ArrayList<>();
         for (int index = 0; index < 24; index++) {
@@ -25,7 +67,7 @@ class MeshTest {
                 .filter(quad -> quad.ny != 0 && quad.y[0] > 28.01F && quad.y[0] < 39.99F)
                 .count();
         assertEquals(0, interior);
-        assertEquals(8 * 24 + 8, mesh.quads().size());
+        assertEquals(16, mesh.quads().size());
     }
 
     @Test
@@ -47,32 +89,59 @@ class MeshTest {
     }
 
     @Test
-    void layersShareTheWallShade() {
+    void openShoulderEasesAcrossThePot() {
         Mesh mesh = new Mesh();
         mesh.vessel(0, 0, 0, List.of(new PotteryDisc(2, 6, 2), new PotteryDisc(2, 3, 1)), Mesh.Texture.CLAY);
-        int walls = 0;
+        for (Mesh.Quad quad : mesh.quads()) {
+            assertTrue(facesOut(quad));
+            boolean flat = quad.y[0] == quad.y[1] && quad.y[1] == quad.y[2] && quad.y[2] == quad.y[3];
+            if (flat) {
+                assertTrue(quad.y[0] == 0 || quad.y[0] == 4);
+            }
+        }
+        assertEquals(3, maxRadiusBetween(mesh, -0.01F, 0.05F), 0.05F);
+        assertEquals(6, maxRadiusBetween(mesh, 3.95F, 4.05F), 0.05F);
+        float early = maxRadiusBetween(mesh, 0.9F, 1.1F);
+        assertTrue(early > 3.2F && early < 4.5F);
+        float mid = maxRadiusBetween(mesh, 1.9F, 2.1F);
+        assertTrue(mid > 4.0F && mid < 5.0F);
+    }
+
+    @Test
+    void smoothingPreservesWallThicknessAcrossShouldersAndFloors() {
+        List<PotteryDisc> rings = new ArrayList<>(List.of(
+                new PotteryDisc(1, 8, 6), new PotteryDisc(1, 8, 6), new PotteryDisc(1, 6, 4),
+                new PotteryDisc(1, 6, 4), new PotteryDisc(1, 8, 1), new PotteryDisc(1, 2),
+                new PotteryDisc(1, 7, 5), new PotteryDisc(1, 7, 5), new PotteryDisc(1, 8)));
+        Pottery.sealTemplate(rings);
+        var outer = Mesh.silhouette(rings, false);
+        var inner = Mesh.silhouette(rings, true);
+        for (double y = 0; y <= rings.size(); y += 0.03125) {
+            double hole = inner.applyAsDouble(y);
+            assertTrue(hole == 0 || outer.applyAsDouble(y) - hole >= 2 - 1e-6);
+        }
+    }
+
+    @Test
+    void footWhereTheCavityOpensStaysSharp() {
+        Mesh mesh = new Mesh();
+        mesh.vessel(0, 0, 0, List.of(new PotteryDisc(2, 6, 2), new PotteryDisc(2, 3)), Mesh.Texture.CLAY);
         int steps = 0;
         for (Mesh.Quad quad : mesh.quads()) {
             boolean flat = quad.y[0] == quad.y[1] && quad.y[1] == quad.y[2] && quad.y[2] == quad.y[3];
-            if (flat) {
-                if (quad.y[0] == 0 || quad.y[0] == 4) {
-                    continue;
-                }
-                steps++;
-                assertEquals(0, quad.ny, 0.001F);
-                float mx = (quad.x[0] + quad.x[1] + quad.x[2] + quad.x[3]) / 4.0F;
-                float mz = (quad.z[0] + quad.z[1] + quad.z[2] + quad.z[3]) / 4.0F;
-                float dot = mx * quad.nx + mz * quad.nz;
-                assertTrue(Math.hypot(mx, mz) > 2.5 ? dot > 0 : dot < 0);
+            if (!flat || quad.y[0] != 2) {
                 continue;
             }
-            walls++;
+            float mx = (quad.x[0] + quad.x[1] + quad.x[2] + quad.x[3]) / 4.0F;
+            float mz = (quad.z[0] + quad.z[1] + quad.z[2] + quad.z[3]) / 4.0F;
+            if (Math.hypot(mx, mz) < 2.5F) {
+                continue;
+            }
+            steps++;
             assertEquals(0, quad.ny, 0.001F);
-            float length = (float) Math.sqrt(quad.nx * quad.nx + quad.nz * quad.nz);
-            assertEquals(1, length, 0.001F);
+            assertTrue(mx * quad.nx + mz * quad.nz > 0);
         }
-        assertEquals(32, walls);
-        assertEquals(16, steps);
+        assertEquals(8, steps);
     }
 
     @Test
@@ -96,8 +165,57 @@ class MeshTest {
     void screenTopIsTheTopOfThePot() {
         Mesh mesh = new Mesh();
         mesh.vessel(0, 0, 0, List.of(new PotteryDisc(2, 6), new PotteryDisc(2, 2)), Mesh.Texture.CLAY);
-        assertEquals(6.0, reach(mesh, 2, 4), 0.05);
-        assertEquals(2.0, reach(mesh, 0, 2), 0.05);
+        assertEquals(2.0, maxRadiusBetween(mesh, -0.01F, 0.05F), 0.05);
+        assertEquals(6.0, maxRadiusBetween(mesh, 3.95F, 4.05F), 0.05);
+        float mid = maxRadiusBetween(mesh, 1.9F, 2.1F);
+        assertTrue(mid > 3.0F && mid < 5.0F);
+    }
+
+    @Test
+    void placementPreviewFillsTheInsetAndKeepsEveryPotInViewAsItTurns() {
+        int width = 80;
+        int height = 88;
+        for (Pottery.Size size : Pottery.Size.values()) {
+            List<PotteryDisc> discs = List.of(new PotteryDisc(size.units, size.radius(), 0));
+            PotteryPreview.Placement placement = PotteryPreview.placement(new Pottery(size, discs));
+            assertEquals(size == Pottery.Size.SMALL ? 4 : 1, placement.centers().stream().distinct().count());
+            PotteryPreview.Model initial = placement.frame(width, height, 35);
+            for (float tilt : new float[] {10, 35, 75}) {
+                PotteryPreview.Model model = placement.frame(width, height, tilt);
+                for (int yaw = 0; yaw < 360; yaw += 15) {
+                    PoseStack pose = new PoseStack();
+                    pose.translate(width / 2F, height / 2F, 0);
+                    //? if >=26.1 {
+                    pose.scale(model.scale(), model.scale(), -model.scale());
+                    //?} else
+                    //pose.scale(model.scale(), -model.scale(), model.scale());
+                    PotteryPreview.orient(pose, model, yaw);
+                    float minY = height;
+                    float maxY = 0;
+                    Vector3f pixel = new Vector3f();
+                    pose.last().pose().transformPosition(0, 0, 0, pixel);
+                    assertEquals(width / 2F, pixel.x, 0.001F);
+                    assertEquals(height / 2F + initial.offsetY(), pixel.y, 0.001F);
+                    assertEquals(initial.scale(), model.scale());
+                    for (int index = 0; index <= model.centers().size(); index++) {
+                        boolean ground = index == model.centers().size();
+                        var center = ground ? net.minecraft.world.phys.Vec3.ZERO : model.centers().get(index);
+                        Mesh mesh = ground ? model.ground() : model.mesh();
+                        for (Mesh.Quad quad : mesh.quads()) {
+                            for (int v = 0; v < 4; v++) {
+                                pose.last().pose().transformPosition((float) center.x + quad.x[v],
+                                        quad.y[v], (float) center.z + quad.z[v], pixel);
+                                assertTrue(pixel.x >= 0 && pixel.x <= width && pixel.y >= 0 && pixel.y <= height);
+                                minY = Math.min(minY, pixel.y);
+                                maxY = Math.max(maxY, pixel.y);
+                            }
+                        }
+                    }
+                    // The fixed zoom leaves more headroom when looking down from above.
+                    assertTrue(maxY - minY >= height * (tilt == 35 ? 0.75 : 0.55));
+                }
+            }
+        }
     }
 
     @Test
@@ -133,7 +251,7 @@ class MeshTest {
     @Test
     void templateStandsOnEveryEdge() {
         Mesh mesh = new Mesh();
-        mesh.edgeBoards(30, 24, 2, List.of(new PotteryDisc(2, 4), new PotteryDisc(2, 6)), Mesh.Texture.PLANKS);
+        mesh.edgeBoards(24, 28, List.of(new PotteryDisc(2, 4), new PotteryDisc(2, 6)), Mesh.Texture.TIMBER);
         assertTrue(reaches(mesh, 29, true, true));
         assertTrue(reaches(mesh, 29, false, true));
         assertTrue(reaches(mesh, 3, true, false));
@@ -154,11 +272,63 @@ class MeshTest {
     }
 
     @Test
-    void boardPushesIntoTheNarrowerClay() {
-        Mesh mesh = new Mesh();
-        mesh.board(30, 24, 2, 2, List.of(new PotteryDisc(2, 4), new PotteryDisc(2, 6)), Mesh.Texture.PLANKS);
-        assertEquals(26.0, westEdge(mesh, 26, 28), 0.01);
-        assertEquals(28.0, westEdge(mesh, 24, 26), 0.01);
+    void fullHeightTemplatesStandOnTheBlockHighThrowingHead() {
+        for (Pottery.Size size : Pottery.Size.values()) {
+            Pottery profile = new Pottery(size, List.of(new PotteryDisc(size.units, size.radius())));
+            Mesh clay = WheelRenderer.clay(profile);
+            float rim = size == Pottery.Size.SMALL ? 48 : 64;
+            assertTrue(hasVertex(clay, 16, 32, 16));
+            assertEquals(rim, maxY(clay));
+            assertEquals(rim, maxY(WheelRenderer.pattern(profile)));
+        }
+    }
+
+    @Test
+    void stationaryGuideFollowsTheRadiusSweptByTheFinishedPot() {
+        for (Pottery.Size size : Pottery.Size.values()) {
+            double r = size.radius();
+            Pottery pot = new Pottery(size, List.of(new PotteryDisc(2, r - 2, 2), new PotteryDisc(4, r, 4),
+                    new PotteryDisc(1, r - 3)));
+            Mesh clay = WheelRenderer.clay(pot);
+            Mesh board = WheelRenderer.pattern(pot);
+            assertEquals(maxY(clay), maxY(board), 1e-5);
+            int contacts = 0;
+            for (Mesh.Quad face : clay.quads()) {
+                if (face.nx <= 0 || Math.abs(face.nz) > 1e-5 || face.x[0] <= 16 || face.y[0] == face.y[2]) {
+                    continue;
+                }
+                for (int v = 0; v < 4; v++) {
+                    double radius = Math.hypot(face.x[v] - 16, face.z[v] - 16);
+                    assertTrue(hasVertex(board, 16 + radius, face.y[v], 16));
+                    contacts++;
+                }
+            }
+            assertTrue(contacts >= 8);
+        }
+    }
+
+    private static boolean hasVertex(Mesh mesh, double x, double y, double z) {
+        for (Mesh.Quad q : mesh.quads()) {
+            for (int v = 0; v < 4; v++) {
+                if (Math.abs(q.x[v] - x) < 1e-5 && Math.abs(q.y[v] - y) < 1e-5 && Math.abs(q.z[v] - z) < 1e-5) {
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
+    private static boolean facesOut(Mesh.Quad quad) {
+        float ax = quad.x[1] - quad.x[0];
+        float ay = quad.y[1] - quad.y[0];
+        float az = quad.z[1] - quad.z[0];
+        float bx = quad.x[2] - quad.x[1];
+        float by = quad.y[2] - quad.y[1];
+        float bz = quad.z[2] - quad.z[1];
+        float nx = ay * bz - az * by;
+        float ny = az * bx - ax * bz;
+        float nz = ax * by - ay * bx;
+        return nx * quad.nx + ny * quad.ny + nz * quad.nz > 0;
     }
 
     private static float maxY(Mesh mesh) {
@@ -169,6 +339,20 @@ class MeshTest {
             }
         }
         return highest;
+    }
+
+    private static float maxRadiusBetween(Mesh mesh, float low, float high) {
+        float reach = 0;
+        for (Mesh.Quad quad : mesh.quads()) {
+            for (int vertex = 0; vertex < 4; vertex++) {
+                float y = quad.y[vertex];
+                if (y < low || y > high) {
+                    continue;
+                }
+                reach = Math.max(reach, (float) Math.hypot(quad.x[vertex], quad.z[vertex]));
+            }
+        }
+        return reach;
     }
 
     private static float reach(Mesh mesh, float low, float high) {
@@ -197,23 +381,6 @@ class MeshTest {
             }
         }
         return false;
-    }
-
-    private static float westEdge(Mesh mesh, float low, float high) {
-        float edge = Float.POSITIVE_INFINITY;
-        for (Mesh.Quad quad : mesh.quads()) {
-            if (quad.nx >= 0) {
-                continue;
-            }
-            float midY = (quad.y[0] + quad.y[1] + quad.y[2] + quad.y[3]) / 4.0F;
-            if (midY <= low || midY >= high) {
-                continue;
-            }
-            for (int vertex = 0; vertex < 4; vertex++) {
-                edge = Math.min(edge, quad.x[vertex]);
-            }
-        }
-        return edge;
     }
 
     @Test
@@ -248,11 +415,11 @@ class MeshTest {
         assertEquals(rimTop + layer, lidBottom, 0.05);
         assertEquals(rimTop + layer + (float) Pottery.PIXEL * 2, maxY(lidded), 0.05);
         float plateTop = rimTop + layer + (float) Pottery.PIXEL;
-        assertEquals((float) (pottery.cover().hole() + Pottery.PIXEL / 2.0), reach(lidded, rimTop + layer, plateTop), 0.05);
+        assertEquals((float) (pottery.cover().radius()), reach(lidded, rimTop + layer, plateTop), 0.05);
         assertTrue(reach(lidded, plateTop, maxY(lidded)) < reach(lidded, rimTop + layer, plateTop));
 
         Mesh cavity = new Mesh();
-        cavity.cavity(0, 0, 0, pottery.discs(), pottery.classify().volume());
+        cavity.cavity(0, 0, 0, pottery, pottery.classify().volume());
         assertFalse(cavity.quads().isEmpty());
         assertEquals(pottery.classify().volume(), new Pottery(pottery.discs()).classify().volume());
     }
@@ -265,46 +432,62 @@ class MeshTest {
                 new PotteryDisc(1, 6, 0)
         );
         Mesh mesh = new Mesh();
-        mesh.cavity(0, 0, 0, discs, new Pottery(discs).classify().volume());
+        mesh.cavity(0, 0, 0, new Pottery(discs), new Pottery(discs).classify().volume());
         assertFalse(mesh.quads().isEmpty());
         float rimTop = 7;
         float belly = 0;
-        float rim = 0;
+        float mouth = 0;
         float highest = 0;
+        float inset = (float) Mesh.FLUID_INSET;
         for (Mesh.Quad quad : mesh.quads()) {
             for (int vertex = 0; vertex < 4; vertex++) {
                 float y = quad.y[vertex];
                 float radius = (float) Math.hypot(quad.x[vertex], quad.z[vertex]);
                 assertTrue(y < rimTop);
                 assertTrue(y >= 1);
+                assertTrue(radius <= 5 - inset + 0.02F);
                 highest = Math.max(highest, y);
-                if (y > 5.01F) {
-                    assertTrue(radius < 2);
-                    rim = Math.max(rim, radius);
-                } else if (y > 1.01F) {
-                    assertTrue(radius < 5);
+                if (y <= 1.01F) {
                     belly = Math.max(belly, radius);
+                }
+                if (y >= rimTop - inset - 0.02F && radius > 0.2F) {
+                    mouth = Math.max(mouth, radius);
                 }
             }
         }
-        assertEquals(5 - Mesh.FLUID_INSET, belly, 0.02);
-        assertEquals(2 - Mesh.FLUID_INSET, rim, 0.02);
-        assertEquals(rimTop - Mesh.FLUID_INSET, highest, 0.02);
+        assertEquals(5 - inset, belly, 0.05F);
+        assertEquals(2 - inset, mouth, 0.08F);
+        assertEquals(rimTop - inset, highest, 0.02F);
 
         Mesh skipped = new Mesh();
-        skipped.cavity(0, 0, 0, List.of(new PotteryDisc(2, 4, Mesh.FLUID_INSET), new PotteryDisc(1, 4, 0)), 1);
+        skipped.cavity(0, 0, 0, new Pottery(List.of(new PotteryDisc(2, 4, Mesh.FLUID_INSET), new PotteryDisc(1, 4, 0))), 1);
         assertEquals(0, skipped.quads().size());
     }
 
     @Test
+    void liquidReachesTheRimAtEachSizeLimit() {
+        for (Pottery.Size size : Pottery.Size.values()) {
+            Pottery pot = new Pottery(size, List.of(new PotteryDisc(size.units - 1, size.radius(), size.radius() - 2),
+                    new PotteryDisc(1, size.radius())));
+            int limit = size == Pottery.Size.SMALL ? 1000 : 4000;
+            assertEquals(limit, pot.classify().volume());
+            Mesh half = new Mesh();
+            half.cavity(0, 0, 0, pot, limit / 2);
+            assertEquals(1 + (size.units - 1) / 2.0, maxY(half), 0.01);
+            Mesh full = new Mesh();
+            full.cavity(0, 0, 0, pot, limit);
+            assertEquals(size.units - Mesh.FLUID_INSET, maxY(full), 0.01);
+        }
+    }
+
+    @Test
     void partialFillStopsInTheCorrectSlice() {
-        List<PotteryDisc> discs = List.of(new PotteryDisc(2, 4, 2), new PotteryDisc(1, 4, 3), new PotteryDisc(1, 4));
+        List<PotteryDisc> discs = List.of(new PotteryDisc(6, 5, 3), new PotteryDisc(1, 4));
+        Pottery pot = new Pottery(discs);
         for (int amount : new int[] {1, 30}) {
             Mesh mesh = new Mesh();
-            mesh.cavity(0, 0, 0, discs, amount);
-            double bottomVolume = Pottery.cavityArea(3);
-            double surface = amount <= bottomVolume ? 1 + amount / bottomVolume
-                    : 2 + (amount - bottomVolume) / Pottery.cavityArea(2);
+            mesh.cavity(0, 0, 0, pot, amount);
+            double surface = 1 + 6.0 * amount / pot.classify().volume();
             float highest = 0;
             for (Mesh.Quad quad : mesh.quads()) {
                 for (float y : quad.y) {
@@ -316,16 +499,83 @@ class MeshTest {
     }
 
     @Test
-    void fittedClayStaysOnOneSprite() {
-        List<PotteryDisc> discs = List.of(new PotteryDisc(12, 5.5, 0));
+    void aFullBlockFaceUsesTheWholeSprite() {
+        Mesh block = new Mesh();
+        block.box(-16, -32, -16, 16, 0, 16, Mesh.Texture.DIRT);
+        block.fitSprite();
+        for (Mesh.Quad face : block.quads()) {
+            assertEquals(16F, java.util.Collections.max(List.of(face.u[0], face.u[1], face.u[2], face.u[3])));
+            assertEquals(16F, java.util.Collections.max(List.of(face.v[0], face.v[1], face.v[2], face.v[3])));
+        }
+    }
+
+    @Test
+    void wallsShareUnitNormalsAcrossTheShoulderAndAroundTheSeam() {
+        Mesh pot = new Mesh();
+        pot.vessel(16, 0, 8, List.of(new PotteryDisc(4, 5, 3), new PotteryDisc(8, 8, 6)), Mesh.Texture.FIRED_CLAY);
+        var corners = new java.util.HashMap<Vector3f, Vector3f>();
+        int shared = 0;
+        int tilted = 0;
+        for (Mesh.Quad face : pot.quads()) {
+            if (face.y[0] == face.y[2]) {
+                assertTrue(face.cornerNormals == null);
+                assertEquals(1F, Math.abs(face.ny));
+                continue;
+            }
+            assertTrue(face.cornerNormals != null);
+            for (int vertex = 0; vertex < 4; vertex++) {
+                int i = 3 * vertex;
+                Vector3f normal = new Vector3f(face.cornerNormals[i], face.cornerNormals[i + 1], face.cornerNormals[i + 2]);
+                assertEquals(1, normal.length(), 0.00001);
+                assertTrue(normal.dot(face.nx, face.ny, face.nz) > 0);
+                Vector3f previous = corners.put(new Vector3f(face.x[vertex], face.y[vertex], face.z[vertex]), normal);
+                if (previous != null) {
+                    assertTrue(previous.equals(normal, 0.00001F));
+                    shared++;
+                }
+                if (Math.abs(normal.y) > 0.01F) {
+                    tilted++;
+                }
+            }
+        }
+        assertTrue(shared > 16 && tilted > 0);
+    }
+
+    @Test
+    void firedClayPixelsStaySquareOnEveryOctagonalFace() {
+        Mesh pot = new Mesh();
+        pot.vessel(24, 7, 8, List.of(new PotteryDisc(16, 8, 5)), Mesh.Texture.FIRED_CLAY);
+        pot.fitSprite();
+        int walls = 0;
+        for (Mesh.Quad face : pot.quads()) {
+            if (face.y[0] == face.y[2]) {
+                continue;
+            }
+            walls++;
+            double width = Math.hypot(face.x[0] - face.x[1], face.z[0] - face.z[1]);
+            assertEquals(width / 2, Math.abs(face.u[0] - face.u[1]), 0.0001);
+            assertEquals(8, face.v[0] - face.v[2], 0.0001);
+        }
+        assertEquals(16, walls);
+    }
+
+    @Test
+    void clayPixelsStayBlockSized() {
         Mesh mesh = new Mesh();
-        mesh.vessel(16, 28, 16, discs, Mesh.Texture.CLAY);
+        mesh.vessel(16, 0, 16, List.of(new PotteryDisc(12, 5.5, 0)), Mesh.Texture.CLAY);
         mesh.fitSprite();
+        float minV = Float.POSITIVE_INFINITY;
+        float maxV = Float.NEGATIVE_INFINITY;
         for (Mesh.Quad quad : mesh.quads()) {
             for (int vertex = 0; vertex < 4; vertex++) {
                 assertTrue(quad.u[vertex] >= 0 && quad.u[vertex] <= 16);
                 assertTrue(quad.v[vertex] >= 0 && quad.v[vertex] <= 16);
+                if (quad.ny == 0) {
+                    minV = Math.min(minV, quad.v[vertex]);
+                    maxV = Math.max(maxV, quad.v[vertex]);
+                }
             }
         }
+        assertEquals(6, maxV - minV, 0.15F);
     }
 }

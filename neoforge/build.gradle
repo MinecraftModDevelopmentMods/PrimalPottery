@@ -36,9 +36,23 @@ def destroyedByPlayer = """
     }
 """
 
+// Older clients provide the exact hit. New servers receive the position and the picking player.
+def pickBlock = stonecutter.current.parsed >= '26.1' ? """
+    @Override
+    public ItemStack getCloneItemStack(net.minecraft.world.level.LevelReader level, BlockPos pos, BlockState state, boolean includeData, Player player) {
+        return pickFocused(level, pos, player);
+    }
+""" : """
+    @Override
+    public ItemStack getCloneItemStack(BlockState state, net.minecraft.world.phys.HitResult hit, net.minecraft.world.level.LevelReader level, BlockPos pos, Player player) {
+        return hit instanceof BlockHitResult blockHit ? pickFocused(level, pos, blockHit) : ItemStack.EMPTY;
+    }
+"""
+
 tasks.register('neoforgePotteryBlock') {
     dependsOn(commonProject.tasks.named('stonecutterGenerate'))
     inputs.file(potteryBlockSource).withPropertyName('potteryBlock')
+    inputs.property('pickBlock', pickBlock)
     outputs.file(patchedPotteryBlock)
     doLast {
         def source = inputs.files.singleFile
@@ -50,7 +64,7 @@ tasks.register('neoforgePotteryBlock') {
         if (end < 0) {
             throw new GradleException("${source} has no class body")
         }
-        def patched = text.substring(0, end) + destroyedByPlayer + text.substring(end)
+        def patched = text.substring(0, end) + destroyedByPlayer + pickBlock + text.substring(end)
         def out = patchedPotteryBlock.get().asFile
         out.parentFile.mkdirs()
         out.setText(patched, 'UTF-8')

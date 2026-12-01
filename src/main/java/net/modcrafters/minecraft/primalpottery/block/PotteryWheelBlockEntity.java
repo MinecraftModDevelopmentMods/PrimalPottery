@@ -9,6 +9,7 @@ import net.minecraft.network.protocol.game.ClientboundBlockEntityDataPacket;
 import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
@@ -16,18 +17,27 @@ import net.minecraft.world.phys.AABB;
 import net.modcrafters.minecraft.primalpottery.item.ModItems;
 import net.modcrafters.minecraft.primalpottery.item.RawPotteryItem;
 import net.modcrafters.minecraft.primalpottery.item.TemplateItem;
+import net.modcrafters.minecraft.primalpottery.particle.ClayFleck;
 import net.modcrafters.minecraft.primalpottery.pottery.Nbt;
 import net.modcrafters.minecraft.primalpottery.pottery.Pottery;
+import net.modcrafters.minecraft.primalpottery.pottery.PotteryProfile;
 import org.jspecify.annotations.Nullable;
 
 public class PotteryWheelBlockEntity extends BlockEntity {
     public static final int TABLE = 0;
     public static final int BIG_WHEEL = 1;
     public static final int SMALL_WHEEL = 2;
+    // Model coordinates are in 32nds of a block, including the template profiles.
+    public static final int TABLE_TOP = 31;
+    public static final int WHEEL_TOP = 32;
+    public static final int HEAD_RADIUS = 10;
+    public static final int KICK_RADIUS = 13;
+    public static final int KICK_BOTTOM = 6;
+    public static final int KICK_TOP = 10;
     public static final List<AABB> BOXES = List.of(
-            box(0, 20, 0, 32, 24, 32),
-            box(4, 5, 4, 28, 8, 28),
-            box(9.5, 26, 9.5, 22.5, 28, 22.5)
+            box(0, TABLE_TOP - 4, 0, 32, TABLE_TOP, 32),
+            box(16 - KICK_RADIUS, KICK_BOTTOM, 16 - KICK_RADIUS, 16 + KICK_RADIUS, KICK_TOP, 16 + KICK_RADIUS),
+            box(16 - HEAD_RADIUS, TABLE_TOP, 16 - HEAD_RADIUS, 16 + HEAD_RADIUS, WHEEL_TOP, 16 + HEAD_RADIUS)
     );
 
     private boolean checkUpperHalf = true;
@@ -38,6 +48,7 @@ public class PotteryWheelBlockEntity extends BlockEntity {
     /** The one blueprint sitting in the wheel. Empty when none is installed. */
     private ItemStack installed = ItemStack.EMPTY;
     private Pottery start;
+    private Pottery target;
 
     public PotteryWheelBlockEntity(BlockPos pos, BlockState state) {
         super(ModBlockEntities.WHEEL, pos, state);
@@ -65,25 +76,27 @@ public class PotteryWheelBlockEntity extends BlockEntity {
     }
 
     public void install(Pottery pottery) {
-        ItemStack stack = new ItemStack(ModItems.BLUEPRINT);
+        ItemStack stack = new ItemStack(pottery.size() == Pottery.Size.LARGE ? ModItems.LARGE_BLUEPRINT : ModItems.BLUEPRINT);
         TemplateItem.write(stack, pottery);
-        this.installed = stack;
-        this.sync();
+        this.replaceTemplate(stack);
     }
 
     /** Puts one blueprint in the slot and returns whatever was there. */
     public ItemStack replaceTemplate(ItemStack stack) {
         ItemStack previous = this.installed;
         this.installed = stack;
+        if (this.hasClay) {
+            Pottery next = Pottery.formed(this.template());
+            if (next.size() == this.target.size()) {
+                this.target = next;
+            }
+        }
         this.sync();
         return previous;
     }
 
     public ItemStack removeTemplate() {
-        ItemStack previous = this.installed;
-        this.installed = ItemStack.EMPTY;
-        this.sync();
-        return previous;
+        return this.replaceTemplate(ItemStack.EMPTY);
     }
 
     public void clearTemplate() {
@@ -95,6 +108,7 @@ public class PotteryWheelBlockEntity extends BlockEntity {
     }
 
     public void startClay(@Nullable Pottery start) {
+        this.target = Pottery.formed(this.template());
         this.hasClay = true;
         this.clayProgress = 0;
         this.start = start;
@@ -132,6 +146,7 @@ public class PotteryWheelBlockEntity extends BlockEntity {
         this.hasClay = false;
         this.clayProgress = 0;
         this.start = null;
+        this.target = null;
     }
 
     public int spinTicks() {
@@ -155,7 +170,7 @@ public class PotteryWheelBlockEntity extends BlockEntity {
     }
 
     public Pottery formed() {
-        return Pottery.formed(this.template());
+        return this.target == null ? Pottery.formed(this.template()) : this.target;
     }
 
     public float angle() {
@@ -201,6 +216,9 @@ public class PotteryWheelBlockEntity extends BlockEntity {
         boolean finished = false;
         if (this.hasClay && this.clayProgress < 1) {
             this.clayProgress = Math.min(1, this.clayProgress + 0.01F);
+            if (this.level != null && this.level.isClientSide() && this.level.getRandom().nextInt(3) == 0) {
+                this.spitClay(this.level);
+            }
             if (this.clayProgress >= 1) {
                 this.clayProgress = 1;
                 this.spinTicks = 0;
@@ -215,6 +233,31 @@ public class PotteryWheelBlockEntity extends BlockEntity {
                 this.setChanged();
             }
         }
+    }
+
+    private void spitClay(Level level) {
+        Pottery shape = Pottery.shaped(this.start, this.formed(), this.clayProgress);
+        var wall = PotteryProfile.profile(shape.discs(), false);
+        if (wall.isEmpty()) {
+            return;
+        }
+        var random = level.getRandom();
+        double height = shape.height() * (0.25 + 0.65 * random.nextDouble());
+        double radius = PotteryProfile.sample(wall, height) / 32.0;
+        if (radius <= 0) {
+            return;
+        }
+        double azimuth = random.nextDouble() * 2 * Math.PI;
+        double x = Math.cos(azimuth);
+        double z = Math.sin(azimuth);
+        double speed = 0.08 + 0.06 * random.nextDouble();
+        boolean water = random.nextInt(4) == 0;
+        // Vanilla splash takes its horizontal velocity only when given zero vertical velocity, then adds lift.
+        level.addParticle(water ? net.minecraft.core.particles.ParticleTypes.SPLASH : ClayFleck.TYPE,
+                this.worldPosition.getX() + 0.5 + x * radius,
+                this.worldPosition.getY() + (WHEEL_TOP + height) / 32.0,
+                this.worldPosition.getZ() + 0.5 + z * radius,
+                0.035 * x - speed * z, water ? 0 : 0.06 + 0.06 * random.nextDouble(), 0.035 * z + speed * x);
     }
 
     //? if >=26.1 {
@@ -250,6 +293,9 @@ public class PotteryWheelBlockEntity extends BlockEntity {
         tag.putBoolean("clay", this.hasClay);
         tag.putFloat("progress", this.clayProgress);
         this.saveTemplate(tag);
+        if (this.target != null) {
+            tag.put("target", this.target.save());
+        }
         if (this.start != null) {
             tag.put("start", this.start.save());
         }
@@ -263,6 +309,8 @@ public class PotteryWheelBlockEntity extends BlockEntity {
         this.hasClay = Nbt.getBoolean(tag, "clay");
         this.clayProgress = Nbt.getFloat(tag, "progress");
         this.loadTemplate(tag);
+        CompoundTag target = Nbt.compound(tag, "target");
+        this.target = this.hasClay ? (target.isEmpty() ? Pottery.formed(this.template()) : Pottery.load(target)) : null;
         CompoundTag start = Nbt.compound(tag, "start");
         this.start = start.isEmpty() ? null : Pottery.load(start);
     }
@@ -272,6 +320,7 @@ public class PotteryWheelBlockEntity extends BlockEntity {
             return;
         }
         tag.putBoolean("has_template", true);
+        tag.putBoolean("large_template", this.installed.is(ModItems.LARGE_BLUEPRINT));
         Pottery saved = TemplateItem.read(this.installed);
         if (saved != null) {
             tag.put("template", saved.save());
@@ -284,7 +333,7 @@ public class PotteryWheelBlockEntity extends BlockEntity {
             this.installed = ItemStack.EMPTY;
             return;
         }
-        ItemStack stack = new ItemStack(ModItems.BLUEPRINT);
+        ItemStack stack = new ItemStack(Nbt.getBoolean(tag, "large_template") ? ModItems.LARGE_BLUEPRINT : ModItems.BLUEPRINT);
         if (!saved.isEmpty()) {
             TemplateItem.write(stack, Pottery.load(saved));
         }

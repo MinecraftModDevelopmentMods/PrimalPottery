@@ -12,6 +12,7 @@ import net.modcrafters.minecraft.primalpottery.Ids;
 
 public final class ModBlocks {
     public static final ResourceKey<Block> WHEEL_ID = blockId("pottery_wheel");
+    public static final ResourceKey<Block> PAINTING_TABLE_ID = blockId("painting_table");
     public static final ResourceKey<Block> POTTERY_ID = blockId("pottery");
 
     public static final PotteryWheelBlock WHEEL = new PotteryWheelBlock(properties(WHEEL_ID)
@@ -31,12 +32,15 @@ public final class ModBlocks {
             .strength(0.5F, 3600000.0F)
             .noOcclusion()
             .lightLevel(state -> state.getValue(PotteryBlock.LIGHT)));
+    public static final PaintingTableBlock PAINTING_TABLE = new PaintingTableBlock(properties(PAINTING_TABLE_ID)
+            .mapColor(MapColor.WOOD).sound(SoundType.WOOD).strength(2).noOcclusion());
 
     private ModBlocks() {
     }
 
     public static void register(BiConsumer<Identifier, Block> out) {
         out.accept(WHEEL_ID.identifier(), WHEEL);
+        out.accept(PAINTING_TABLE_ID.identifier(), PAINTING_TABLE);
         out.accept(POTTERY_ID.identifier(), POTTERY);
     }
 

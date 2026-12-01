@@ -1,0 +1,23 @@
+{
+  "sources": [
+    {
+      "type": "minecraft:unstitch",
+      "resource": "primalpottery:block/pottery_wheel",
+      "divisor_x": 256,
+      "divisor_y": 256,
+      "regions": [
+        { "sprite": "primalpottery:block/oiled_planks", "x": 40, "y": 4, "width": 32, "height": 32 },
+        { "sprite": "primalpottery:block/oiled_timber", "x": 208, "y": 208, "width": 32, "height": 32 }
+      ]
+    },
+    {
+      "type": "minecraft:unstitch",
+      "resource": "primalpottery:block/painting_table",
+      "divisor_x": 256,
+      "divisor_y": 256,
+      "regions": [
+        { "sprite": "primalpottery:block/painting_table_planks", "x": 2, "y": 2, "width": 32, "height": 32 }
+      ]
+    }
+  ]
+}

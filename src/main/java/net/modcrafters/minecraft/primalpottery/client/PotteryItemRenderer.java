@@ -17,6 +17,7 @@ import net.minecraft.client.renderer.block.model.ItemTransforms;
 import net.minecraft.client.renderer.blockentity.BlockEntityRenderDispatcher;
 import net.minecraft.world.item.ItemDisplayContext;
 import net.minecraft.world.item.ItemStack;
+import net.modcrafters.minecraft.primalpottery.item.PotteryItem;
 
 public final class PotteryItemRenderer extends BlockEntityWithoutLevelRenderer {
     private static final ItemTransforms BLOCK = new ItemTransforms(
@@ -43,8 +44,17 @@ public final class PotteryItemRenderer extends BlockEntityWithoutLevelRenderer {
         pose.translate(0.5F, 0.5F, 0.5F);
         BLOCK.getTransform(context).apply(left, pose);
         pose.translate(0.0F, -0.5F, 0.0F);
-        var buffer = buffers.getBuffer(RenderType.entitySolid(Sprites.blocks()));
-        PotteryItemMesh.draw(stack, pose, buffer, light, context == ItemDisplayContext.GUI);
+        var buffer = buffers.getBuffer(RenderType.entityCutout(Sprites.blocks()));
+        PotteryItemMesh.Prepared prepared = PotteryItemMesh.prepare(stack);
+        prepared.draw(pose, buffer, light, context == ItemDisplayContext.GUI);
+        if (stack.is(net.modcrafters.minecraft.primalpottery.item.ModItems.POTTERY)) {
+            var fluid = PotteryItemMesh.fluid(PotteryItem.read(stack), PotteryItem.contents(stack), PotteryItem.lid(stack));
+            if (fluid != null) {
+                pose.scale(prepared.scale(), prepared.scale(), prepared.scale());
+                fluid.draw(pose.last(), buffers.getBuffer(fluid.solid()
+                        ? RenderType.entitySolid(Sprites.blocks()) : RenderType.entityTranslucent(Sprites.blocks())), light);
+            }
+        }
         pose.popPose();
     }
 

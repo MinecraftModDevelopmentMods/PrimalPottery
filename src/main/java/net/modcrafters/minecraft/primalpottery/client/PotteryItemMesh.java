@@ -5,10 +5,12 @@ import com.mojang.blaze3d.vertex.VertexConsumer;
 import java.util.List;
 import net.minecraft.resources.Identifier;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.client.renderer.texture.TextureAtlasSprite;
 import net.modcrafters.minecraft.primalpottery.item.ModItems;
 import net.modcrafters.minecraft.primalpottery.item.PotteryItem;
 import net.modcrafters.minecraft.primalpottery.pottery.Pottery;
 import net.modcrafters.minecraft.primalpottery.pottery.PotteryDisc;
+import net.modcrafters.minecraft.primalpottery.pottery.VesselContents;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -26,12 +28,19 @@ public final class PotteryItemMesh {
         boolean raw = stack.is(ModItems.RAW_POTTERY);
         Pottery pottery = PotteryItem.read(stack);
         boolean closed = !raw && PotteryItem.lid(stack);
-        return prepare(pottery.discs(), closed, raw, PotteryItem.dye(stack));
+        return prepare(pottery, closed, raw, PotteryItem.dye(stack));
     }
 
-    public static Prepared prepare(List<PotteryDisc> discs, boolean closed, boolean raw, @Nullable String dye) {
-        Mesh vessel = new Mesh();
-        vessel.vessel(0, 0, 0, discs, Mesh.Texture.CLAY);
+    public static Prepared prepare(Pottery pottery, boolean closed, boolean raw, @Nullable String dye) {
+        List<PotteryDisc> discs = pottery.discs();
+        Mesh vessel;
+        if (raw) {
+            vessel = new Mesh();
+            vessel.vessel(0, 0, 0, discs, Mesh.Texture.CLAY);
+            vessel.fitSprite();
+        } else {
+            vessel = Mesh.firedVessel(0, 0, 0, pottery);
+        }
         double height = 0;
         double radius = 0;
         for (PotteryDisc disc : discs) {
@@ -40,15 +49,14 @@ public final class PotteryItemMesh {
         }
         Mesh lid = null;
         if (closed) {
-            Pottery.Cover cover = new Pottery(discs).cover();
+            Pottery.Cover cover = pottery.cover();
             if (cover != null) {
                 lid = new Mesh();
-                lid.cover(0, 0, 0, cover, Mesh.Texture.CLAY);
+                lid.cover(0, 0, 0, cover, Mesh.Texture.FIRED_CLAY);
                 height += cover.layer() + Pottery.PIXEL * 2;
-                radius = Math.max(radius, cover.hole() + Pottery.PIXEL / 2.0);
+                radius = Math.max(radius, cover.radius());
             }
         }
-        vessel.fitSprite();
         if (lid != null) {
             lid.fitSprite();
         }
@@ -63,8 +71,24 @@ public final class PotteryItemMesh {
         return (float) Math.min(SLOT_WIDTH / diameter, SLOT_HEIGHT / tall);
     }
 
-    public static void draw(ItemStack stack, PoseStack pose, VertexConsumer buffer, int light, boolean shade) {
-        prepare(stack).draw(pose, buffer, light, shade);
+    public static @Nullable FluidLayer fluid(Pottery pot, VesselContents contents, boolean closed) {
+        if (closed || contents.isEmpty()) {
+            return null;
+        }
+        TextureAtlasSprite sprite = Sprites.fluid(contents.fluid());
+        if (sprite == null) {
+            return null;
+        }
+        Mesh mesh = new Mesh();
+        mesh.cavity(0, 0, 0, pot, contents.amount());
+        return mesh.quads().isEmpty() ? null
+                : new FluidLayer(mesh, sprite, Sprites.fluidColor(contents.fluid()), Sprites.fluidSolid(contents.fluid()));
+    }
+
+    public record FluidLayer(Mesh mesh, TextureAtlasSprite sprite, int color, boolean solid) {
+        public void draw(PoseStack.Pose pose, VertexConsumer buffer, int light) {
+            Sprites.drawFluid(this.mesh, buffer, pose, light, this.sprite, this.color);
+        }
     }
 
     public record Prepared(@Nullable Mesh vessel, @Nullable Mesh lid, float scale, Identifier texture, int color) {

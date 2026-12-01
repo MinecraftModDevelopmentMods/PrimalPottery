@@ -27,16 +27,16 @@ public final class LidSync {
     public static void apply(Player player, boolean mainHand, boolean closed) {
         InteractionHand hand = mainHand ? InteractionHand.MAIN_HAND : InteractionHand.OFF_HAND;
         ItemStack stack = player.getItemInHand(hand);
-        if (!stack.is(ModItems.POTTERY)) {
+        if (!stack.is(ModItems.POTTERY) || PotteryItem.lid(stack) == closed || PotteryItem.planter(stack) != null) {
             return;
         }
         if (closed) {
             if (PotteryItem.read(stack).lidDisc() == null) {
                 return;
             }
-            CustomData.update(DataComponents.CUSTOM_DATA, stack, tag -> tag.putBoolean("lid", true));
+            PotteryItem.editOne(player, hand, one -> CustomData.update(DataComponents.CUSTOM_DATA, one, tag -> tag.putBoolean("lid", true)));
             return;
         }
-        CustomData.update(DataComponents.CUSTOM_DATA, stack, tag -> tag.remove("lid"));
+        PotteryItem.editOne(player, hand, one -> CustomData.update(DataComponents.CUSTOM_DATA, one, tag -> tag.remove("lid")));
     }
 }

@@ -1,13 +1,17 @@
 package net.modcrafters.minecraft.primalpottery.item;
 
-import java.util.ArrayList;
 import java.util.List;
 import java.util.function.Consumer;
 import net.minecraft.ChatFormatting;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.nbt.CompoundTag;
-import net.minecraft.nbt.ListTag;
 import net.minecraft.network.chat.Component;
+import net.minecraft.world.entity.Entity;
+//? if >=26.1 {
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.entity.EquipmentSlot;
+//?} else
+//import net.minecraft.world.level.Level;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.TooltipFlag;
@@ -16,7 +20,6 @@ import net.minecraft.world.item.component.CustomData;
 import net.minecraft.world.item.component.TooltipDisplay;
 import net.modcrafters.minecraft.primalpottery.pottery.Nbt;
 import net.modcrafters.minecraft.primalpottery.pottery.Pottery;
-import net.modcrafters.minecraft.primalpottery.pottery.PotteryDisc;
 import org.jspecify.annotations.Nullable;
 
 /** Unfired clay. It is not a block, and it carries no fluid and no lid. */
@@ -37,8 +40,25 @@ public class RawPotteryItem extends Item {
             tag.putString("dye", dye);
         }
         stack.set(DataComponents.CUSTOM_DATA, CustomData.of(tag));
+        stack.set(DataComponents.MAX_STACK_SIZE, pottery.size().emptyStackLimit);
         PotteryItem.showColor(stack, dye);
         return stack;
+    }
+
+    // Older raw pots have a stack limit of one. Preserve their saved profile and dye when updating the limit.
+    //? if >=26.1 {
+    @Override
+    public void inventoryTick(ItemStack stack, ServerLevel level, Entity owner, @Nullable EquipmentSlot slot) {
+    //?} else {
+    /*@Override
+    public void inventoryTick(ItemStack stack, Level level, Entity owner, int slot, boolean selected) {
+        if (level.isClientSide()) {
+            return;
+        }
+    *///?}
+        if (stack.getMaxStackSize() == 1) {
+            stack.set(DataComponents.MAX_STACK_SIZE, PotteryItem.read(stack).size().emptyStackLimit);
+        }
     }
 
     /**
@@ -57,24 +77,7 @@ public class RawPotteryItem extends Item {
         if (pottery.isEmpty()) {
             return null;
         }
-        ListTag list = Nbt.list(pottery, "discs");
-        if (list.size() > Pottery.MAX_DISCS) {
-            return null;
-        }
-        List<PotteryDisc> discs = new ArrayList<>();
-        for (int index = 0; index < list.size(); index++) {
-            CompoundTag discTag = Nbt.compoundAt(list, index);
-            double radius = Nbt.getDouble(discTag, "radius");
-            double inner = Nbt.getDouble(discTag, "inner");
-            if (inner > radius && inner <= Pottery.MAX_RADIUS) {
-                inner = radius;
-            }
-            discs.add(new PotteryDisc(Nbt.getDouble(discTag, "height"), radius, inner));
-        }
-        if (!Pottery.validProfile(discs)) {
-            return null;
-        }
-        return new Pottery(discs);
+        return Pottery.readProfile(pottery);
     }
 
     @Override

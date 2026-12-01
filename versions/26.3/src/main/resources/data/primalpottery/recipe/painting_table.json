@@ -1,0 +1,17 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "pattern": [
+    " DF",
+    "PPP",
+    "S S"
+  ],
+  "key": {
+    "D": "minecraft:white_dye",
+    "F": "minecraft:flower_pot",
+    "P": "#minecraft:planks",
+    "S": "minecraft:stick"
+  },
+  "result": {
+    "id": "primalpottery:painting_table"
+  }
+}

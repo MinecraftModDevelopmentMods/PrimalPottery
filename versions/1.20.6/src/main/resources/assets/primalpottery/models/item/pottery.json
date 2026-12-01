@@ -1,6 +1,6 @@
 {
   "parent": "minecraft:builtin/entity",
   "textures": {
-    "particle": "minecraft:block/red_terracotta"
+    "particle": "primalpottery:block/fired_clay"
   }
 }

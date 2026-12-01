@@ -40,6 +40,14 @@ public record VesselContents(Fluid fluid, int amount) {
     ) {
     }
 
+    public VesselContents limitedTo(Pottery pot) {
+        if (this.isEmpty()) {
+            return EMPTY;
+        }
+        int capacity = pot.classify().volume();
+        return this.amount > capacity ? of(this.fluid, capacity) : this;
+    }
+
     public boolean isEmpty() {
         return this.fluid == Fluids.EMPTY || this.amount <= 0;
     }

@@ -8,6 +8,7 @@ import net.modcrafters.minecraft.primalpottery.block.ModBlockEntities;
 import net.modcrafters.minecraft.primalpottery.block.ModBlocks;
 import net.modcrafters.minecraft.primalpottery.item.ModItems;
 import net.modcrafters.minecraft.primalpottery.item.ModTab;
+import net.modcrafters.minecraft.primalpottery.particle.ClayFleck;
 import net.modcrafters.minecraft.primalpottery.recipe.ModRecipes;
 import net.modcrafters.minecraft.primalpottery.neoforge.client.PrimalPotteryNeoForgeClient;
 //? if >=26.1
@@ -66,6 +67,12 @@ public class PrimalPotteryNeoForge {
     }
 
     private static void registerContent(RegisterEvent event) {
+        event.register(Registries.MENU, helper -> {
+            net.modcrafters.minecraft.primalpottery.menu.PaintingMenu.TYPE = new net.minecraft.world.inventory.MenuType<>(
+                    net.modcrafters.minecraft.primalpottery.menu.PaintingMenu::new, net.minecraft.world.flag.FeatureFlags.VANILLA_SET);
+            helper.register(net.modcrafters.minecraft.primalpottery.Ids.of("painting_table"), net.modcrafters.minecraft.primalpottery.menu.PaintingMenu.TYPE);
+        });
+        event.register(Registries.PARTICLE_TYPE, helper -> helper.register(ClayFleck.ID, ClayFleck.TYPE));
         event.register(Registries.BLOCK, helper -> ModBlocks.register(helper::register));
         event.register(Registries.BLOCK_ENTITY_TYPE, helper -> ModBlockEntities.register(helper::register));
         event.register(Registries.ITEM, helper -> ModItems.register(helper::register));

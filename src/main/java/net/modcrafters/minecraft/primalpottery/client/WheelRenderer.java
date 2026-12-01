@@ -1,5 +1,8 @@
 package net.modcrafters.minecraft.primalpottery.client;
 
+import static net.modcrafters.minecraft.primalpottery.block.PotteryWheelBlockEntity.TABLE_TOP;
+import static net.modcrafters.minecraft.primalpottery.block.PotteryWheelBlockEntity.WHEEL_TOP;
+
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.math.Axis;
 import net.minecraft.client.renderer.blockentity.BlockEntityRenderer;
@@ -13,8 +16,7 @@ public final class WheelRenderer implements BlockEntityRenderer<PotteryWheelBloc
 //?} else {
 /*public final class WheelRenderer implements BlockEntityRenderer<PotteryWheelBlockEntity> {
 *///?}
-    private static final Mesh STAND = stand();
-    private static final Mesh SPINNING = spinning();
+    private static final WheelModel MODEL = WheelModel.load();
 
     //? if >=26.1 {
     @Override
@@ -36,6 +38,7 @@ public final class WheelRenderer implements BlockEntityRenderer<PotteryWheelBloc
         state.progress = blockEntity.clayProgress();
         state.template = blockEntity.template();
         state.start = blockEntity.start();
+        state.target = state.hasClay ? blockEntity.formed() : null;
     }
 
     @Override
@@ -50,7 +53,7 @@ public final class WheelRenderer implements BlockEntityRenderer<PotteryWheelBloc
         poseStack.scale(1 / 32.0F, 1 / 32.0F, 1 / 32.0F);
         Mesh pattern = state.template == null ? null : pattern(state.template);
         collector.submitCustomGeometry(poseStack, renderType, (pose, buffer) -> {
-            Sprites.draw(STAND, buffer, pose, state.lightCoords);
+            Sprites.draw(MODEL.stand(), buffer, pose, state.lightCoords);
             if (pattern != null) {
                 Sprites.draw(pattern, buffer, pose, state.lightCoords);
             }
@@ -58,9 +61,9 @@ public final class WheelRenderer implements BlockEntityRenderer<PotteryWheelBloc
         poseStack.translate(16, 0, 16);
         poseStack.rotate(Axis.YP, -state.angle);
         poseStack.translate(-16, 0, -16);
-        Mesh clay = state.hasClay ? clay(Pottery.shaped(state.start, Pottery.formed(state.template), state.progress)) : null;
+        Mesh clay = state.hasClay ? clay(Pottery.shaped(state.start, state.target, state.progress)) : null;
         collector.submitCustomGeometry(poseStack, renderType, (pose, buffer) -> {
-            Sprites.draw(SPINNING, buffer, pose, state.lightCoords);
+            Sprites.draw(MODEL.spinning(), buffer, pose, state.lightCoords);
             if (clay != null) {
                 Sprites.draw(clay, buffer, pose, state.lightCoords, Sprites.rawTexture());
             }
@@ -79,6 +82,7 @@ public final class WheelRenderer implements BlockEntityRenderer<PotteryWheelBloc
         public float progress;
         public Pottery template;
         public Pottery start;
+        public Pottery target;
     }
     //?} else {
     /*@Override
@@ -94,16 +98,17 @@ public final class WheelRenderer implements BlockEntityRenderer<PotteryWheelBloc
         poseStack.scale(1 / 32.0F, 1 / 32.0F, 1 / 32.0F);
         var buffer = buffers.getBuffer(net.minecraft.client.renderer.RenderType.entitySolid(Sprites.blocks()));
         var pose = poseStack.last();
-        Sprites.draw(STAND, buffer, pose, light);
-        if (blockEntity.template() != null) {
-            Sprites.draw(pattern(blockEntity.template()), buffer, pose, light);
+        Sprites.draw(MODEL.stand(), buffer, pose, light);
+        Pottery template = blockEntity.template();
+        if (template != null) {
+            Sprites.draw(pattern(template), buffer, pose, light);
         }
         poseStack.pushPose();
         poseStack.translate(16, 0, 16);
         poseStack.mulPose(Axis.YP.rotation(-blockEntity.angle()));
         poseStack.translate(-16, 0, -16);
         pose = poseStack.last();
-        Sprites.draw(SPINNING, buffer, pose, light);
+        Sprites.draw(MODEL.spinning(), buffer, pose, light);
         if (blockEntity.hasClay()) {
             Pottery shaped = Pottery.shaped(blockEntity.start(), blockEntity.formed(), blockEntity.clayProgress());
             Sprites.draw(clay(shaped), buffer, pose, light, Sprites.rawTexture());
@@ -118,39 +123,15 @@ public final class WheelRenderer implements BlockEntityRenderer<PotteryWheelBloc
     }
     *///?}
 
-    private static Mesh stand() {
+    static Mesh pattern(Pottery pottery) {
         Mesh mesh = new Mesh();
-        double leg = 4;
-        double pad = 1;
-        double[] edges = {pad, 32 - leg - pad};
-        for (double x : edges) {
-            for (double z : edges) {
-                mesh.box(x, 0, z, x + leg, 20, z + leg, Mesh.Texture.PLANKS);
-            }
-        }
-        mesh.box(0, 20, 0, 32, 24, 32, Mesh.Texture.PLANKS);
-        mesh.boxRotated(15, 2, 0, 17, 4, 32, Math.PI / 4, Mesh.Texture.PLANKS);
-        mesh.boxRotated(15, 2.001, 0, 17, 4.001, 32, -Math.PI / 4, Mesh.Texture.PLANKS);
+        mesh.edgeBoards(TABLE_TOP, WHEEL_TOP, pottery.discs(), Mesh.Texture.TIMBER);
         return mesh;
     }
 
-    private static Mesh spinning() {
+    static Mesh clay(Pottery pottery) {
         Mesh mesh = new Mesh();
-        mesh.cylinder(16, 5, 16, 3, 12, 0, Mesh.Texture.STONE);
-        mesh.cylinder(16, 26, 16, 2, 6.5, 0, Mesh.Texture.STONE);
-        mesh.cylinder(16, 0.5, 16, 25.5, 1, 0, Mesh.Texture.LOG);
-        return mesh;
-    }
-
-    private static Mesh pattern(Pottery pottery) {
-        Mesh mesh = new Mesh();
-        mesh.edgeBoards(30, 24, 2, pottery.discs(), Mesh.Texture.PLANKS);
-        return mesh;
-    }
-
-    private static Mesh clay(Pottery pottery) {
-        Mesh mesh = new Mesh();
-        mesh.vessel(16, 28, 16, pottery.discs(), Mesh.Texture.CLAY);
+        mesh.vessel(16, WHEEL_TOP, 16, pottery.discs(), Mesh.Texture.CLAY);
         mesh.fitSprite();
         return mesh;
     }
