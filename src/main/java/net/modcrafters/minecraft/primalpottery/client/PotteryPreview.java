@@ -59,6 +59,12 @@ public final class PotteryPreview {
         Mesh pot = new Mesh();
         pot.vessel(0, 0, 0, pottery.discs(), Mesh.Texture.FIRED_CLAY);
         pot.fitSprite();
+        if (pottery.isPlate()) {
+            double offset = 32.0 / 3;
+            pot.scaleWidth(0, 0, net.modcrafters.minecraft.primalpottery.block.PotteryBlockEntity.PLATE_SCALE);
+            return new Placement(pot, List.of(new Vec3(0, 0, -offset), new Vec3(offset, 0, 0),
+                    new Vec3(0, 0, offset), new Vec3(-offset, 0, 0)), pottery.height(), 16);
+        }
         boolean small = pottery.size() == Pottery.Size.SMALL;
         double radius = pottery.discs().stream().mapToDouble(PotteryDisc::radius).max().orElse(0);
         double offset = small ? Math.hypot(8, 8) : 0;

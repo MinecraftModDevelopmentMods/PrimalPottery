@@ -46,9 +46,11 @@ public final class PotteryRenderer implements BlockEntityRenderer<PotteryBlockEn
     //? if >=26.1 {
     private static final BlockDisplayContext PLANT_DISPLAY = BlockDisplayContext.create();
     private final BlockModelResolver models;
+    private final net.minecraft.client.renderer.item.ItemModelResolver items;
 
     public PotteryRenderer(BlockEntityRendererProvider.Context context) {
         this.models = context.blockModelResolver();
+        this.items = context.itemModelResolver();
     }
     //?} else {
     /*public PotteryRenderer(BlockEntityRendererProvider.Context context) {
@@ -74,6 +76,15 @@ public final class PotteryRenderer implements BlockEntityRenderer<PotteryBlockEn
         state.contents = blockEntity.contents();
         state.lids = blockEntity.lids();
         state.dyes = blockEntity.dyes();
+        state.displayed = null;
+        for (int i = 0; i < state.slots.length; i++) {
+            var stack = blockEntity.displayed(i);
+            if (stack.isEmpty() || state.slots[i] == null) continue;
+            if (state.displayed == null) state.displayed = new net.minecraft.client.renderer.item.ItemStackRenderState[state.slots.length];
+            var item = new net.minecraft.client.renderer.item.ItemStackRenderState();
+            items.updateForTopItem(item, stack, net.minecraft.world.item.ItemDisplayContext.FIXED, blockEntity.getLevel(), null, i);
+            state.displayed[i] = item;
+        }
         state.plantings = plantings(state.slots, blockEntity);
         for (Planting planting : state.plantings) {
             for (BlockState voxel : planting.tree.keySet()) {
@@ -132,6 +143,15 @@ public final class PotteryRenderer implements BlockEntityRenderer<PotteryBlockEn
                     (pose, buffer) -> drawFluids(draws, buffer, pose, state.lightCoords, false)
             );
         }
+        if (state.displayed != null) {
+            for (int i = 0; i < state.displayed.length; i++) {
+                if (state.displayed[i] == null) continue;
+                poseStack.pushPose();
+                positionDisplay(poseStack, i, state.slots[i]);
+                state.displayed[i].submit(poseStack, collector, state.lightCoords, OverlayTexture.NO_OVERLAY, 0);
+                poseStack.popPose();
+            }
+        }
         for (Planting planting : state.plantings) {
             planting.drawTree(poseStack, voxel -> planting.treeModels.get(voxel).submit(
                     poseStack, collector, state.lightCoords, OverlayTexture.NO_OVERLAY, 0));
@@ -150,6 +170,7 @@ public final class PotteryRenderer implements BlockEntityRenderer<PotteryBlockEn
 
     public static final class State extends BlockEntityRenderState {
         private List<Planting> plantings = List.of();
+        private net.minecraft.client.renderer.item.ItemStackRenderState[] displayed;
         public Pottery[] slots = new Pottery[PotteryBlockEntity.SLOTS];
         public VesselContents[] contents = new VesselContents[PotteryBlockEntity.SLOTS];
         public boolean[] lids = new boolean[PotteryBlockEntity.SLOTS];
@@ -193,6 +214,15 @@ public final class PotteryRenderer implements BlockEntityRenderer<PotteryBlockEn
             var buffer = buffers.getBuffer(net.minecraft.client.renderer.RenderType.entityTranslucent(Sprites.blocks()));
             drawFluids(draws, buffer, poseStack.last(), light, false);
         }
+        for (int i = 0; i < slots.length; i++) {
+            var stack = blockEntity.displayed(i);
+            if (stack.isEmpty() || slots[i] == null) continue;
+            poseStack.pushPose();
+            positionDisplay(poseStack, i, slots[i]);
+            net.minecraft.client.Minecraft.getInstance().getItemRenderer().renderStatic(stack,
+                    net.minecraft.world.item.ItemDisplayContext.FIXED, light, OverlayTexture.NO_OVERLAY, poseStack, buffers, blockEntity.getLevel(), i);
+            poseStack.popPose();
+        }
         for (Planting planting : plantings) {
             planting.drawTree(poseStack, voxel -> net.minecraft.client.Minecraft.getInstance().getBlockRenderer()
                     .renderSingleBlock(voxel, poseStack, buffers, light, OverlayTexture.NO_OVERLAY));
@@ -212,6 +242,18 @@ public final class PotteryRenderer implements BlockEntityRenderer<PotteryBlockEn
         poseStack.popPose();
     }
     *///?}
+
+    private static void positionDisplay(PoseStack pose, int slot, Pottery pottery) {
+        var center = PotteryBlockEntity.box(slot).getCenter();
+        float width = (float) (pottery.discs().getFirst().radius() * 1.4
+                * (slot >= PotteryBlockEntity.CORNERS ? PotteryBlockEntity.PLATE_SCALE : 1));
+        pose.translate(center.x * 32, pottery.height() + 0.06 + width / 32, center.z * 32);
+        //? if >=26.1 {
+        pose.rotateDegrees(com.mojang.math.Axis.XP, -90);
+        //?} else
+        //pose.mulPose(com.mojang.math.Axis.XP.rotationDegrees(-90));
+        pose.scale(width, width, width);
+    }
 
     private static final float TREE_BLOCK_SIZE = 4.0F; // Two texture pixels in the pottery mesh's 32 units per block.
     private static final Map<MiniatureTree, Map<BlockState, List<BlockPos>>> TREE_SURFACES = new WeakHashMap<>();
@@ -254,6 +296,7 @@ public final class PotteryRenderer implements BlockEntityRenderer<PotteryBlockEn
             double rim = cavity.getLast().y();
             this.y = rim - Math.min(0.25, (rim - cavity.getFirst().y()) / 2);
             double radius = PotteryProfile.sample(cavity, this.y);
+            if (slot >= PotteryBlockEntity.CORNERS) radius *= PotteryBlockEntity.PLATE_SCALE;
             Mesh.Texture texture = Mesh.Texture.DIRT;
             if (planter.soil() == Blocks.GRASS_BLOCK) {
                 texture = Mesh.Texture.GRASS;
@@ -363,7 +406,7 @@ public final class PotteryRenderer implements BlockEntityRenderer<PotteryBlockEn
             vessel.fitSprite();
             if (!FacePaint.EMPTY.equals(pottery.paint())) {
                 Mesh overlay = FlowerPaint.overlay(vessel, x, 0, z, pottery);
-                if (pottery.hasFlowerPaint()) {
+                if (pottery.hasFlowerPaint() && !pottery.isPlate()) {
                     vessel.add(overlay);
                 } else {
                     paint = overlay;
@@ -382,13 +425,21 @@ public final class PotteryRenderer implements BlockEntityRenderer<PotteryBlockEn
             if (positions[i] == null || lids[i] && positions[i].lid == null) {
                 var center = PotteryBlockEntity.box(i, pottery.size()).getCenter();
                 double x = center.x * 32, z = center.z * 32;
-                if (positions[i] == null) positions[i] = new PlacedPot(pottery, x, z);
+                if (positions[i] == null) {
+                    var body = new PlacedPot(pottery, x, z);
+                    if (i >= PotteryBlockEntity.CORNERS) {
+                        body.vessel.scaleWidth(x, z, PotteryBlockEntity.PLATE_SCALE);
+                        if (body.paint != null) body.paint.scaleWidth(x, z, PotteryBlockEntity.PLATE_SCALE);
+                    }
+                    positions[i] = body;
+                }
                 if (lids[i]) {
                     var cover = pottery.cover();
                     Mesh lid = new Mesh();
                     if (cover != null) {
                         lid.cover(x, 0, z, cover, Mesh.Texture.FIRED_CLAY);
                         lid.fitSprite();
+                        if (i >= PotteryBlockEntity.CORNERS) lid.scaleWidth(x, z, PotteryBlockEntity.PLATE_SCALE);
                     }
                     positions[i].lid = lid;
                 }
@@ -427,6 +478,9 @@ public final class PotteryRenderer implements BlockEntityRenderer<PotteryBlockEn
             Mesh body = new Mesh();
             AABB box = PotteryBlockEntity.box(index, pottery.size());
             body.cavity(box.getCenter().x * 32, 0, box.getCenter().z * 32, pottery, held.amount());
+            if (index >= PotteryBlockEntity.CORNERS) {
+                body.scaleWidth(box.getCenter().x * 32, box.getCenter().z * 32, PotteryBlockEntity.PLATE_SCALE);
+            }
             if (body.quads().isEmpty()) {
                 continue;
             }

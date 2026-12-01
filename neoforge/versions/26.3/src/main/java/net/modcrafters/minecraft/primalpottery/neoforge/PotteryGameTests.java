@@ -304,7 +304,7 @@ public final class PotteryGameTests {
         helper.assertValueEqual(TemplateItem.profile(blueprint).discs(), profile, "blueprint profile");
         var tooltip = blueprint.getTooltipLines(Item.TooltipContext.EMPTY, player, TooltipFlag.Default.NORMAL);
         helper.assertTrue(tooltip.contains(Component.translatable("tooltip.primalpottery.type",
-                Component.translatable("pottery.primalpottery.type.jug"))), "blueprint is missing its jug tooltip");
+                Component.translatable("pottery.primalpottery.type.plate"))), "shallow blueprint is missing its plate tooltip");
         helper.assertTrue(tooltip.contains(Component.translatable("tooltip.primalpottery.capacity", 2)),
                 "blueprint is missing its capacity tooltip");
 
@@ -536,7 +536,7 @@ public final class PotteryGameTests {
         wheel.clearTemplate();
 
         var recipes = helper.getLevel().recipeAccess();
-        Pottery profile = new Pottery(List.of(new PotteryDisc(1, 2, 0)));
+        Pottery profile = new Pottery(List.of(new PotteryDisc(4, 2, 0)));
         ItemStack unpainted = RawPotteryItem.stack(profile);
         CraftingInput grid = CraftingInput.of(2, 1, List.of(unpainted, new ItemStack(Items.DYE.pick(DyeColor.BLUE))));
         var paintHolder = recipes.getRecipeFor(RecipeType.CRAFTING, grid, helper.getLevel()).orElseThrow();
@@ -845,8 +845,61 @@ public final class PotteryGameTests {
         holdStack(player, ItemStack.EMPTY);
     }
 
+    private static void checkPlates(GameTestHelper helper, Player player) {
+        var server = (ServerPlayer) player;
+        var previousMode = server.gameMode.getGameModeForPlayer();
+        server.setGameMode(GameType.SURVIVAL);
+        BlockPos floor = new BlockPos(4, 1, 5);
+        BlockPos pos = floor.above();
+        helper.setBlock(floor, Blocks.STONE);
+        Pottery plate = new Pottery(List.of(new PotteryDisc(2, 8, 6), new PotteryDisc(1, 7, 0)));
+        helper.assertTrue(plate.isPlate(), "shallow small pottery did not become a plate");
+        helper.assertFalse(new Pottery(Pottery.Size.LARGE, plate.discs()).isPlate(), "large pottery became a plate");
+        for (int edge = 4; edge < 7; edge++) {
+            holdStack(player, PotteryItem.stack(plate));
+            if (edge == 4) clickOn(helper, player, floor, topPoint(floor, edge), Direction.UP);
+            else useItemOn(helper, player, pos, slotPoint(pos, edge), Direction.UP);
+        }
+        var pots = helper.getBlockEntity(pos, PotteryBlockEntity.class);
+        for (int i = 4; i < 7; i++) helper.assertTrue(pots.get(i) != null, "empty plate edge " + i);
+        assertFootprint(helper, pos, 4, 5, 6);
+        holdStack(player, PotteryItem.stack(plate));
+        useItemOn(helper, player, floor, topPoint(floor, 7), Direction.UP);
+        helper.assertTrue(pots.get(7) != null && pots.get(7).isPlate(), "fourth edge did not take the plate");
+        helper.assertTrue(player.getMainHandItem().isEmpty(), "placing the fourth plate did not consume it");
+        assertFootprint(helper, pos, 4, 5, 6, 7);
+        holdStack(player, PotteryItem.stack(plate));
+        useItemOn(helper, player, pos, slotPoint(pos, 7), Direction.UP);
+        helper.assertValueEqual(player.getMainHandItem().getCount(), 1, "full block consumed a fifth plate");
+        var named = new ItemStack(Items.APPLE, 3);
+        named.set(DataComponents.CUSTOM_NAME, Component.literal("Orchard apple"));
+        holdStack(player, named);
+        useItemOn(helper, player, pos, slotPoint(pos, 5), Direction.UP);
+        helper.assertTrue(pots.displayed(5).is(Items.APPLE) && pots.displayed(5).getCount() == 1 && named.getCount() == 2, "one apple on east plate");
+        useItemOn(helper, player, pos, slotPoint(pos, 5), Direction.UP);
+        helper.assertValueEqual(named.getCount(), 2, "occupied plate took another item");
+        var saved = pots.getUpdateTag(helper.getLevel().registryAccess());
+        var loaded = new PotteryBlockEntity(helper.absolutePos(pos), pots.getBlockState());
+        loaded.loadCustomOnly(TagValueInput.create(ProblemReporter.DISCARDING, helper.getLevel().registryAccess(), saved));
+        helper.assertTrue(ItemStack.isSameItemSameComponents(named, loaded.displayed(5)), "lost displayed item data on reload");
+        holdStack(player, ItemStack.EMPTY);
+        useItemOn(helper, player, pos, slotPoint(pos, 5), Direction.UP);
+        helper.assertTrue(pots.displayed(5).isEmpty() && player.getInventory().countItem(Items.APPLE) > 0, "could not retrieve the apple");
+        holdStack(player, new ItemStack(Items.IRON_INGOT));
+        useItemOn(helper, player, pos, slotPoint(pos, 4), Direction.UP);
+        pots.take(4);
+        helper.assertValueEqual(count(helper, helper.absolutePos(pos), Items.IRON_INGOT), 1, "removed plate drops its displayed item");
+        helper.assertTrue(pots.displayed(4).isEmpty() && pots.get(5) != null, "plate removal affected its neighbor");
+        holdStack(player, new ItemStack(Items.OAK_PLANKS));
+        useItemOn(helper, player, pos, slotPoint(pos, 6), Direction.UP);
+        helper.assertTrue(pots.displayed(6).isEmpty(), "displayed a block item");
+        server.setGameMode(previousMode);
+        player.setItemInHand(InteractionHand.MAIN_HAND, ItemStack.EMPTY);
+    }
+
     private static void vessels(GameTestHelper helper) {
         Player player = mockPlayer(helper);
+        checkPlates(helper, player);
         checkPaintingTable(helper, player);
         checkPlanters(helper, player);
         Pottery jug = jug();
@@ -965,7 +1018,7 @@ public final class PotteryGameTests {
         helper.assertBlockPresent(Blocks.BUBBLE_COLUMN, bubblePos);
         helper.assertTrue(PotteryItem.contents(player.getMainHandItem()).isEmpty(), "bubble column filled the jug");
 
-        hold(player, new Pottery(List.of(new PotteryDisc(2, 3, 0))));
+        hold(player, new Pottery(List.of(new PotteryDisc(4, 3, 0))));
         clickThrough(helper, player, waterStone);
         helper.assertBlockState(water, Blocks.WATER.defaultBlockState());
         helper.assertTrue(PotteryItem.contents(player.getMainHandItem()).isEmpty(), "lump filled");
@@ -1065,7 +1118,7 @@ public final class PotteryGameTests {
         helper.assertFalse(cleared.contains("lid"), "take lid");
         helper.assertFalse(PotteryItem.lid(player.getMainHandItem()), "lid flag");
 
-        hold(player, new Pottery(List.of(new PotteryDisc(2, 3, 0))));
+        hold(player, new Pottery(List.of(new PotteryDisc(4, 3, 0))));
         LidSync.apply(player, true, true);
         helper.assertFalse(PotteryItem.lid(player.getMainHandItem()), "lump lid");
 
@@ -1103,7 +1156,7 @@ public final class PotteryGameTests {
 
         BlockPos lumpFloor = new BlockPos(12, 1, 6);
         helper.setBlock(lumpFloor, Blocks.STONE);
-        hold(player, new Pottery(List.of(new PotteryDisc(2, 3, 0))));
+        hold(player, new Pottery(List.of(new PotteryDisc(4, 3, 0))));
         useItemOn(helper, player, lumpFloor, topPoint(lumpFloor, 0), Direction.UP);
         BlockPos lumpPos = lumpFloor.above();
         helper.assertBlockPresent(ModBlocks.POTTERY, lumpPos);
@@ -1365,17 +1418,11 @@ public final class PotteryGameTests {
         helper.assertFalse(Shapes.joinIsNotEmpty(shape, collision, BooleanOp.NOT_SAME), "selection differs from occupied slots");
         helper.assertFalse(Shapes.joinIsNotEmpty(collision, state.getCollisionShape(helper.getLevel(), absolute, context),
                 BooleanOp.NOT_SAME), "cached collision differs from occupied slots");
-        for (int index = 0; index < PotteryBlockEntity.SLOTS; index++) {
-            var box = Shapes.create(PotteryBlockEntity.box(index));
-            boolean filled = false;
-            for (int slot : occupied) {
-                if (slot == index) {
-                    filled = true;
-                    break;
-                }
-            }
-            helper.assertTrue(Shapes.joinIsNotEmpty(collision, box, BooleanOp.AND) == filled, "collision slot " + index);
+        var expected = Shapes.empty();
+        for (int slot : occupied) {
+            expected = Shapes.or(expected, Shapes.create(PotteryBlockEntity.box(slot)));
         }
+        helper.assertFalse(Shapes.joinIsNotEmpty(collision, expected, BooleanOp.NOT_SAME), "collision differs from occupied footprint");
     }
 
     private static void assertNoPottery(GameTestHelper helper, BlockPos relative, String label) {
@@ -1455,7 +1502,7 @@ public final class PotteryGameTests {
         assertStored(helper, entity.contents(3), Fluids.WATER, 10, "fifth click changed the far slot");
         helper.assertBlockNotPresent(ModBlocks.POTTERY, pots.above());
         helper.assertBlockNotPresent(ModBlocks.POTTERY, pots.north());
-        for (int index = 0; index < PotteryBlockEntity.SLOTS; index++) {
+        for (int index = 0; index < PotteryBlockEntity.CORNERS; index++) {
             helper.assertTrue(entity.get(index) != null, "slot " + index + " emptied");
         }
 
@@ -1513,7 +1560,7 @@ public final class PotteryGameTests {
         helper.assertTrue(entity.lid(0), "pour opened the lid");
         assertFluid(helper, player.getMainHandItem(), Fluids.WATER, 20, "lidded pot took fluid");
 
-        hold(player, new Pottery(List.of(new PotteryDisc(2, 3, 0))));
+        hold(player, new Pottery(List.of(new PotteryDisc(4, 3, 0))));
         useItemOn(helper, player, pots, slotPoint(pots, 1), Direction.UP);
         helper.assertTrue(entity.get(1) != null, "lump was not placed");
         holdStack(player, PotteryItem.stack(jug, VesselContents.of(Fluids.WATER, 20)));

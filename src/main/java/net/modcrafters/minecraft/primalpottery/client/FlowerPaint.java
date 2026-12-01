@@ -6,7 +6,7 @@ import net.modcrafters.minecraft.primalpottery.pottery.FacePaint;
 
 /** Maps one square of slip decoration across the throwing rings of each exterior face. */
 final class FlowerPaint {
-    private record Key(double x, double y, double z, java.util.List<net.modcrafters.minecraft.primalpottery.pottery.PotteryDisc> discs, FacePaint paint) {}
+    private record Key(boolean plate, double x, double y, double z, java.util.List<net.modcrafters.minecraft.primalpottery.pottery.PotteryDisc> discs, FacePaint paint) {}
 
     private static final java.util.LinkedHashMap<Key, Mesh> vessels = new java.util.LinkedHashMap<>(16, 0.75F, true);
     private static int cachedQuads;
@@ -15,7 +15,7 @@ final class FlowerPaint {
     }
 
     static synchronized Mesh vessel(double x, double base, double z, Pottery pottery) {
-        Key key = new Key(x, base, z, pottery.discs(), pottery.paint());
+        Key key = new Key(pottery.isPlate(), x, base, z, pottery.discs(), pottery.paint());
         Mesh mesh = vessels.get(key);
         if (mesh == null) {
             mesh = new Mesh();
@@ -32,6 +32,10 @@ final class FlowerPaint {
     }
 
     static void apply(Mesh vessel, double x, double base, double z, Pottery pottery) {
+        if (pottery.isPlate()) {
+            PlatePaint.build(vessel, x, base, z, pottery, false);
+            return;
+        }
         Mesh overlay = overlay(vessel, x, base, z, pottery);
         if (pottery.hasFlowerPaint()) {
             vessel.add(overlay);
@@ -44,6 +48,10 @@ final class FlowerPaint {
 
     static Mesh overlay(Mesh vessel, double x, double base, double z, Pottery pottery) {
         Mesh overlay = new Mesh();
+        if (pottery.isPlate()) {
+            PlatePaint.build(overlay, x, base, z, pottery, true);
+            return overlay;
+        }
         var wall = PotteryProfile.profile(pottery.discs(), false);
         if (wall.isEmpty()) {
             return overlay;

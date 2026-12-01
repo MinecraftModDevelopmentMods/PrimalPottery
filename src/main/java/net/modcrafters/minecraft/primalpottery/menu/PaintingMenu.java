@@ -146,6 +146,7 @@ public final class PaintingMenu extends AbstractContainerMenu {
             return true;
         }
         int cell = action % FacePaint.CELLS;
+        if (cell >= before.paintColumns() * FacePaint.SIDE) return false;
         int color = action / FacePaint.CELLS - 1;
         int previous = before.paint().color(cell);
         if (previous == color || !spend(color)) {

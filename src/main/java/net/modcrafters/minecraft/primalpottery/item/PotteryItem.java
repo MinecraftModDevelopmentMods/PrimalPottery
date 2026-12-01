@@ -37,6 +37,7 @@ import net.modcrafters.minecraft.primalpottery.block.PotteryBlockEntity;
 import net.modcrafters.minecraft.primalpottery.client.PotteryScreen;
 import net.modcrafters.minecraft.primalpottery.pottery.Nbt;
 import net.modcrafters.minecraft.primalpottery.pottery.PartHits;
+import net.modcrafters.minecraft.primalpottery.pottery.Placement;
 import net.modcrafters.minecraft.primalpottery.pottery.Planter;
 import net.modcrafters.minecraft.primalpottery.pottery.Pottery;
 import net.modcrafters.minecraft.primalpottery.pottery.VesselContents;
@@ -293,7 +294,7 @@ public class PotteryItem extends BlockItem {
 
     public static void contentsTooltip(Pottery pottery, VesselContents contents, Consumer<Component> tooltip) {
         Pottery.Info info = pottery.classify();
-        if (!info.type().isVessel()) {
+        if (info.volume() <= 0) {
             return;
         }
         tooltip.accept(Component.translatable("tooltip.primalpottery.capacity", info.volume()));
@@ -375,14 +376,16 @@ public class PotteryItem extends BlockItem {
         BlockPos clicked = context.replacingClickedOnBlock()
                 ? context.getClickedPos()
                 : context.getClickedPos().relative(context.getClickedFace().getOpposite());
-        if (context.getLevel().getBlockState(clicked).is(ModBlocks.POTTERY)) {
+        PotteryBlockEntity existing = Placement.existingPottery(context.getLevel(), clicked, context.getClickedFace());
+        if (existing != null) {
+            BlockPos pos = existing.getBlockPos();
             Player player = context.getPlayer();
             return PotteryBlock.tryPlace(
                     context.getLevel(),
-                    clicked,
+                    pos,
                     player,
                     context.getItemInHand(),
-                    PartHits.quadrant(clicked, context.getClickLocation(), context.getClickedFace()),
+                    PartHits.placementSlot(read(context.getItemInHand()), pos, context.getClickLocation(), context.getClickedFace()),
                     player != null && player.isShiftKeyDown(),
                     context.getClickedFace()
             );
@@ -409,7 +412,7 @@ public class PotteryItem extends BlockItem {
         Level level = context.getLevel();
         BlockEntity blockEntity = level.getBlockEntity(context.getClickedPos());
         if (blockEntity instanceof PotteryBlockEntity pottery) {
-            pottery.put(PartHits.quadrant(context.getClickedPos(), context.getClickLocation()), shaped, contents, closed, color, planting);
+            pottery.put(PartHits.placementSlot(shaped, context.getClickedPos(), context.getClickLocation(), context.getClickedFace()), shaped, contents, closed, color, planting);
         }
         return result;
     }
@@ -476,7 +479,7 @@ public class PotteryItem extends BlockItem {
         Pottery.Info info = pottery.classify();
         return new VesselContents.Facts(
                 player != null,
-                info.type().isVessel(),
+                info.volume() > 0,
                 contents.isEmpty(),
                 info.volume(),
                 fluidBlock,

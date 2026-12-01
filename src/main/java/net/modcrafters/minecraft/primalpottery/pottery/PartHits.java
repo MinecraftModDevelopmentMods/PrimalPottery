@@ -50,6 +50,13 @@ public final class PartHits {
         return quadrant(pos, hit.add(-face.getStepX() * 1.0e-6, 0, -face.getStepZ() * 1.0e-6));
     }
 
+    public static int placementSlot(Pottery profile, BlockPos pos, Vec3 hit, Direction face) {
+        if (!profile.isPlate()) return quadrant(pos, hit, face);
+        double x = hit.x - pos.getX() - 0.5, z = hit.z - pos.getZ() - 0.5;
+        if (Math.abs(x) > Math.abs(z)) return x > 0 ? 5 : 7;
+        return z > 0 ? 6 : 4;
+    }
+
     public static int beside(int part, Direction direction) {
         return switch (part) {
             case 0 -> direction == Direction.EAST ? 1 : direction == Direction.SOUTH ? 3 : -1;

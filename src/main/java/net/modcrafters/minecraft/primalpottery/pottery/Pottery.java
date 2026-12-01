@@ -126,6 +126,19 @@ public final class Pottery {
         return key.toString();
     }
 
+    /** Three of the 32 model units in a block. Pipes and malformed profiles remain clay failures. */
+    public boolean isPlate() {
+        if (size != Size.SMALL || height() > 3 || !validProfile(discs)) return false;
+        for (PotteryDisc disc : discs) {
+            if (disc.radius() - disc.innerRadius() < 0.5) return false;
+        }
+        return discs.getLast().innerRadius() == 0;
+    }
+
+    public int paintColumns() {
+        return isPlate() ? 4 : FacePaint.SIDE;
+    }
+
     public Info classify() {
         int rim = -1;
         double maxRadius = 0;
@@ -146,6 +159,7 @@ public final class Pottery {
             }
             maxRadius = Math.max(maxRadius, disc.radius());
         }
+        if (rim >= 0 && this.discs.get(rim).innerRadius() == 0 && isPlate()) return new Info(PotteryType.PLATE, 0);
         if (rim < 0 || this.discs.get(rim).innerRadius() == 0) {
             return new Info(PotteryType.LUMP, 0);
         }
@@ -158,7 +172,7 @@ public final class Pottery {
                 if (disc.radius() == 0) {
                     break;
                 }
-                PotteryType type = vesselType(openingRadius, maxRadius);
+                PotteryType type = isPlate() ? PotteryType.PLATE : vesselType(openingRadius, maxRadius);
                 double hollow = PotteryProfile.volume(PotteryProfile.cavity(this.discs));
                 return new Info(type, this.size.capacity(hollow));
             }
