@@ -1,7 +1,5 @@
 package net.modcrafters.minecraft.primalpottery.client;
 
-import java.util.ArrayList;
-import java.util.List;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.screens.Screen;
@@ -25,9 +23,10 @@ import net.minecraft.client.gui.GuiGraphicsExtractor;
 
 /** What a held pot contains, and a button that puts or takes its lid. */
 public final class PotteryScreen extends Screen {
-    private static final int IMAGE_WIDTH = 120;
-    private static final int IMAGE_HEIGHT = 90;
-    private static final int PANEL = 0xF0201814;
+    private static final int IMAGE_WIDTH = 176;
+    private static final int IMAGE_HEIGHT = 172;
+    private static final int PREVIEW_WIDTH = IMAGE_WIDTH - 24;
+    private static final int PREVIEW_HEIGHT = 96;
 
     private final boolean mainHand;
     private final @Nullable BlockPos placed;
@@ -36,6 +35,10 @@ public final class PotteryScreen extends Screen {
     private final VesselContents contents;
     private final @Nullable String dye;
     private boolean closed;
+    private boolean planted;
+    private PotteryPreview.Model preview;
+    private PotteryItemMesh.@Nullable FluidLayer fluid;
+    private Component contentsLine;
     private Button lidButton;
     private int left;
     private int top;
@@ -52,9 +55,9 @@ public final class PotteryScreen extends Screen {
             boolean mainHand, @Nullable BlockPos placed, int slot, Pottery pottery, VesselContents contents, boolean closed, @Nullable String dye
     ) {
         //? if >=26.1 {
-        super(Minecraft.getInstance(), Minecraft.getInstance().font, Component.literal("Pottery"));
+        super(Minecraft.getInstance(), Minecraft.getInstance().font, Component.translatable("block.primalpottery.pottery"));
         //?} else
-        //super(Component.literal("Pottery"));
+        //super(Component.translatable("block.primalpottery.pottery"));
         this.mainHand = mainHand;
         this.placed = placed == null ? null : placed.immutable();
         this.slot = slot;
@@ -66,13 +69,15 @@ public final class PotteryScreen extends Screen {
 
     public static void open(Player player, InteractionHand hand) {
         ItemStack stack = player.getItemInHand(hand);
-        show(new PotteryScreen(
+        PotteryScreen screen = new PotteryScreen(
                 hand == InteractionHand.MAIN_HAND,
                 PotteryItem.read(stack),
                 PotteryItem.contents(stack),
                 PotteryItem.lid(stack),
                 PotteryItem.dye(stack)
-        ));
+        );
+        screen.planted = PotteryItem.planter(stack) != null;
+        show(screen);
     }
 
     public static void open(Level level, BlockPos pos, int slot) {
@@ -86,7 +91,9 @@ public final class PotteryScreen extends Screen {
         if (pot == null) {
             return;
         }
-        show(new PotteryScreen(pos, slot, pot, pottery.contents(slot), pottery.lid(slot), pottery.dye(slot)));
+        PotteryScreen screen = new PotteryScreen(pos, slot, pot, pottery.contents(slot), pottery.lid(slot), pottery.dye(slot));
+        screen.planted = pottery.planter(slot) != null;
+        show(screen);
     }
 
     private static void show(PotteryScreen screen) {
@@ -98,10 +105,17 @@ public final class PotteryScreen extends Screen {
 
     @Override
     protected void init() {
-        this.layout();
-        this.lidButton = this.addRenderableWidget(Button.builder(Component.literal(this.label()), button -> this.pressLid())
-                .bounds(this.left + 10, this.top + 66, 100, 20)
+        this.left = (this.width - IMAGE_WIDTH) / 2;
+        this.top = (this.height - IMAGE_HEIGHT) / 2;
+        this.lidButton = this.addRenderableWidget(Button.builder(this.label(), button -> this.pressLid())
+                .bounds(this.left + 8, this.top + IMAGE_HEIGHT - 28, IMAGE_WIDTH - 16, 20)
                 .build());
+        this.lidButton.active = !this.planted && (this.closed || this.pottery.cover() != null);
+        Pottery.Info info = this.pottery.classify();
+        this.contentsLine = info.type().isVessel() ? Component.translatable("gui.primalpottery.lid.contents",
+                this.contents.isEmpty() ? Component.translatable("gui.primalpottery.lid.empty") : PotteryItem.fluidName(this.contents.fluid()),
+                this.contents.amount(), info.volume()) : Component.translatable("pottery.primalpottery.type.lump");
+        this.updatePreview();
     }
 
     @Override
@@ -117,7 +131,6 @@ public final class PotteryScreen extends Screen {
 
     @Override
     public void extractRenderState(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float partialTick) {
-        this.layout();
         this.paint(graphics);
         super.extractRenderState(graphics, mouseX, mouseY, partialTick);
         this.drawContents(graphics);
@@ -125,7 +138,6 @@ public final class PotteryScreen extends Screen {
     //?} else {
     /*@Override
     public void render(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float partialTick) {
-        this.layout();
         super.render(graphics, mouseX, mouseY, partialTick);
         this.drawContents(graphics);
     }
@@ -138,18 +150,16 @@ public final class PotteryScreen extends Screen {
     *///?}
 
     private void pressLid() {
-        if (this.closed) {
-            this.closed = false;
-            this.lidButton.setMessage(Component.literal(this.label()));
-            this.send(false);
-            return;
-        }
-        if (this.pottery.lidDisc() == null) {
-            return;
-        }
-        this.closed = true;
-        this.lidButton.setMessage(Component.literal(this.label()));
-        this.send(true);
+        this.closed = !this.closed;
+        this.lidButton.setMessage(this.label());
+        this.updatePreview();
+        this.send(this.closed);
+    }
+
+    private void updatePreview() {
+        this.preview = PotteryPreview.model(this.pottery.discs(), PREVIEW_WIDTH, PREVIEW_HEIGHT,
+                this.planted ? null : this.pottery.cover(), this.closed);
+        this.fluid = PotteryItemMesh.fluid(this.pottery, this.contents, this.closed);
     }
 
     private void send(boolean closed) {
@@ -160,31 +170,32 @@ public final class PotteryScreen extends Screen {
         LidSync.send(this.mainHand, closed);
     }
 
-    private String label() {
-        return this.closed ? "Take lid" : "Put lid";
+    private Component label() {
+        return Component.translatable(this.closed ? "gui.primalpottery.lid.remove" : "gui.primalpottery.lid.put_on");
     }
 
     private void paint(GuiGraphicsExtractor graphics) {
-        graphics.fill(this.left, this.top, this.left + IMAGE_WIDTH, this.top + IMAGE_HEIGHT, PANEL);
+        int x = this.left;
+        int y = this.top;
+        int right = x + IMAGE_WIDTH;
+        int bottom = y + IMAGE_HEIGHT;
+        graphics.fill(x + 2, y + 3, right + 2, bottom + 2, 0x70000000);
+        graphics.fill(x + 1, y, right - 1, bottom, 0xFF221F20);
+        graphics.fill(x, y + 1, right, bottom - 1, 0xFF221F20);
+        graphics.fill(x + 1, y + 1, right - 1, bottom - 1, 0xFF605B59);
+        graphics.fill(x + 1, y + 1, right - 3, bottom - 3, 0xFFF4EFEB);
+        graphics.fill(x + 3, y + 3, right - 3, bottom - 3, 0xFFC9C3BE);
+        graphics.fill(x + 7, y + 22, right - 7, y + 126, 0xFFE9E3DA);
+        graphics.fill(x + 7, y + 22, right - 8, y + 125, 0xFF554036);
+        graphics.fillGradient(x + 9, y + 24, right - 9, y + 124, 0xFF754C3C, 0xFFA46F52);
     }
 
     private void drawContents(GuiGraphicsExtractor graphics) {
-        PotteryPreview.draw(graphics, this.pottery, this.contents, this.closed, this.dye, this.left + 8, this.top + 4, this.left + 112, this.top + 36);
-        if (!this.pottery.classify().type().isVessel()) {
-            return;
-        }
-        int x = this.left + 8;
-        int y = this.top + 38;
-        int line = this.font.lineHeight;
-        List<Component> lines = new ArrayList<>();
-        PotteryItem.contentsTooltip(this.pottery, this.contents, lines::add);
-        for (int index = 0; index < lines.size(); index++) {
-            graphics.text(this.font, lines.get(index), x, y + line * index, -1);
-        }
-    }
-
-    private void layout() {
-        this.left = (this.width - IMAGE_WIDTH) / 2;
-        this.top = (this.height - IMAGE_HEIGHT) / 2;
+        int center = this.left + IMAGE_WIDTH / 2;
+        graphics.text(this.font, this.title, center - this.font.width(this.title) / 2, this.top + 8, 0xFF302A27, false);
+        graphics.text(this.font, this.contentsLine, center - this.font.width(this.contentsLine) / 2, this.top + 131, 0xFF302A27, false);
+        int x = this.left + 12;
+        int y = this.top + 26;
+        PotteryPreview.drawModel(graphics, this.preview, this.fluid, this.dye, 0, x, y, x + PREVIEW_WIDTH, y + PREVIEW_HEIGHT);
     }
 }

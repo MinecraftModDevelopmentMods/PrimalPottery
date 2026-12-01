@@ -41,7 +41,11 @@ public record Planter(Block soil, @Nullable Block plant, @Nullable MiniatureTree
     }
 
     public static boolean fits(Pottery pot) {
-        return pot.classify().volume() >= (pot.size() == Pottery.Size.LARGE ? 1000 : 250);
+        return pot.classify().volume() >= minimumCapacity(pot.size());
+    }
+
+    public static int minimumCapacity(Pottery.Size size) {
+        return size == Pottery.Size.LARGE ? 1000 : 250;
     }
 
     public void save(CompoundTag tag) {

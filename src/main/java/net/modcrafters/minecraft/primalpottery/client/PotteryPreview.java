@@ -7,7 +7,6 @@ import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.world.phys.Vec3;
 import net.modcrafters.minecraft.primalpottery.pottery.Pottery;
 import net.modcrafters.minecraft.primalpottery.pottery.PotteryDisc;
-import net.modcrafters.minecraft.primalpottery.pottery.VesselContents;
 //? if <26.1 {
 /*import net.minecraft.client.renderer.MultiBufferSource;
 import net.minecraft.client.renderer.RenderType;
@@ -23,20 +22,11 @@ import net.minecraft.client.renderer.state.gui.pip.PictureInPictureRenderState;
 //?}
 import org.jspecify.annotations.Nullable;
 
-/** Draws the spinning clay inside the template screen's preview recess. */
+/** Draws pottery in the template editor and lid screen. */
 public final class PotteryPreview {
-    private static final float TILT = 20;
-    private static final float MAX_SCALE = 4;
+    private static final float TILT = 30;
 
     private PotteryPreview() {
-    }
-
-    static void draw(GuiGraphicsExtractor graphics, Pottery pottery, VesselContents contents, boolean closed, String dye,
-                     int x0, int y0, int x1, int y1) {
-        Pottery.Cover cover = closed ? pottery.cover() : null;
-        Model model = model(pottery.discs(), x1 - x0, y1 - y0, cover);
-        drawModel(graphics, model, PotteryItemMesh.fluid(pottery, contents, closed), dye,
-                (System.currentTimeMillis() / 20) % 360, x0, y0, x1, y1);
     }
 
     private static final List<Vec3> CENTER = List.of(Vec3.ZERO);
@@ -61,7 +51,7 @@ public final class PotteryPreview {
             float pivot = (float) Math.min(height - 2, height * above / (above + below) + 3);
             float scale = (float) Math.min((width - 2) / (2 * corner),
                     Math.min((pivot - 1) / above, (height - pivot - 1) / below));
-            return new Model(this.pot, 0, scale, pivot - height / 2F, DISPLAY_BLOCK, tilt, this.centers);
+            return new Model(this.pot, 0, 0, scale, pivot - height / 2F, DISPLAY_BLOCK, tilt, this.centers);
         }
     }
 
@@ -80,7 +70,7 @@ public final class PotteryPreview {
         drawModel(graphics, model, null, dye, spin, x0, y0, x1, y1);
     }
 
-    private static void drawModel(GuiGraphicsExtractor graphics, Model model, PotteryItemMesh.@Nullable FluidLayer fluid,
+    static void drawModel(GuiGraphicsExtractor graphics, Model model, PotteryItemMesh.@Nullable FluidLayer fluid,
                                   String dye, float spin, int x0, int y0, int x1, int y1) {
         if (model.ground() == null && model.mesh().quads().isEmpty()) {
             return;
@@ -107,29 +97,37 @@ public final class PotteryPreview {
     }
 
     static Model model(List<PotteryDisc> discs, int width, int height) {
-        return model(discs, width, height, null);
+        return model(discs, width, height, null, false);
     }
 
-    static Model model(List<PotteryDisc> discs, int width, int height, Pottery.Cover cover) {
+    static Model model(List<PotteryDisc> discs, int width, int height, Pottery.@Nullable Cover cover, boolean closed) {
         Mesh mesh = new Mesh();
         mesh.vessel(0, 0, 0, discs, Mesh.Texture.FIRED_CLAY);
+        mesh.fitSprite();
         double vesselHeight = 0;
         double radius = 0;
         for (PotteryDisc disc : discs) {
             vesselHeight += disc.height();
             radius = Math.max(radius, disc.radius());
         }
+        double centerX = 0;
+        double sceneWidth = 2 * radius;
         if (cover != null) {
-            mesh.cover(0, 0, 0, cover, Mesh.Texture.FIRED_CLAY);
+            double beside = radius + cover.radius() + Math.max(1, radius * 0.2);
+            Mesh lid = new Mesh();
+            lid.cover(closed ? 0 : beside, closed ? 0 : -cover.top() - cover.layer(), 0, cover, Mesh.Texture.FIRED_CLAY);
+            lid.fitSprite();
+            mesh.quads().addAll(lid.quads());
+            // Frame both states at the same scale. Center the pair while the lid is beside the pot.
+            sceneWidth = radius + beside + cover.radius();
+            centerX = closed ? 0 : sceneWidth / 2 - radius;
             vesselHeight += cover.layer() + Pottery.PIXEL * 2;
             radius = Math.max(radius, cover.radius());
         }
-        mesh.fitSprite();
-        // Leave a two-pixel margin on each side at every spin angle.
         double tilt = Math.toRadians(TILT);
         double projectedHeight = vesselHeight * Math.cos(tilt) + 2 * radius * Math.sin(tilt);
-        double fit = Math.min((width - 4) / (2 * radius), (height - 4) / projectedHeight);
-        return new Model(mesh, (float) (vesselHeight / 2), (float) Math.min(MAX_SCALE, fit), 0, null, TILT, CENTER);
+        double fit = Math.min((width - 4) / Math.max(1, sceneWidth), (height - 4) / Math.max(1, projectedHeight));
+        return new Model(mesh, (float) centerX, (float) (vesselHeight / 2), (float) fit, 0, null, TILT, CENTER);
     }
 
     static void orient(PoseStack pose, Model model, float spin) {
@@ -143,7 +141,7 @@ public final class PotteryPreview {
         pose.mulPose(Axis.XP.rotationDegrees(model.tilt()));
         pose.mulPose(Axis.YP.rotationDegrees(-spin));
         *///?}
-        pose.translate(0, -model.centerY(), 0);
+        pose.translate(-model.centerX(), -model.centerY(), 0);
     }
 
     private static void drawMeshes(Model model, String dye, com.mojang.blaze3d.vertex.VertexConsumer buffer, PoseStack.Pose pose) {
@@ -160,7 +158,7 @@ public final class PotteryPreview {
         }
     }
 
-    record Model(Mesh mesh, float centerY, float scale, float offsetY, @Nullable Mesh ground, float tilt, List<Vec3> centers) {
+    record Model(Mesh mesh, float centerX, float centerY, float scale, float offsetY, @Nullable Mesh ground, float tilt, List<Vec3> centers) {
     }
 
     //? if >=26.1 {

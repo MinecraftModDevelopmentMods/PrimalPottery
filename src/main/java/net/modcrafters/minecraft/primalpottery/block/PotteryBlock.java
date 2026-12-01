@@ -2,6 +2,8 @@ package net.modcrafters.minecraft.primalpottery.block;
 
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
+import net.minecraft.network.chat.Component;
+import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResult;
@@ -244,7 +246,11 @@ public class PotteryBlock extends Block implements EntityBlock {
             Planter next;
             boolean reroll = false;
             if (Planter.isSoil(offered)) {
-                if (current != null || !Planter.fits(pottery.get(part)) || pottery.lid(part) || !pottery.contents(part).isEmpty()) {
+                Component warning = soilWarning(pottery, part, pot);
+                if (warning != null) {
+                    if (player instanceof ServerPlayer serverPlayer) {
+                        serverPlayer.sendSystemMessage(warning, true);
+                    }
                     return InteractionResult.CONSUME;
                 }
                 next = new Planter(offered, null);
@@ -282,6 +288,22 @@ public class PotteryBlock extends Block implements EntityBlock {
             return tryPlace(level, pos, player, stack, part, player.isShiftKeyDown(), hit.getDirection());
         }
         return InteractionResult.PASS;
+    }
+
+    private static @Nullable Component soilWarning(PotteryBlockEntity pottery, int part, Pottery pot) {
+        if (!Planter.fits(pot)) {
+            return Component.translatable("message.primalpottery.soil.capacity", Planter.minimumCapacity(pot.size()));
+        }
+        if (pottery.lid(part)) {
+            return Component.translatable("message.primalpottery.soil.lid");
+        }
+        if (!pottery.contents(part).isEmpty()) {
+            return Component.translatable("message.primalpottery.soil.liquid");
+        }
+        if (pottery.planter(part) != null) {
+            return Component.translatable("message.primalpottery.soil.occupied");
+        }
+        return null;
     }
 
     private static void pour(Level level, BlockPos pos, ItemStack stack, PotteryBlockEntity pottery, int part) {
