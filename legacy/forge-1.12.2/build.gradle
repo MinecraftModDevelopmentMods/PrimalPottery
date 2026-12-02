@@ -15,11 +15,20 @@ sourceCompatibility = targetCompatibility = '1.8'
 project(':core').buildDir = file('build/core')
 evaluationDependsOn(':core')
 
+// FML 1.12 opens the directory containing @Mod as its resource pack in development.
+sourceSets.main.output.resourcesDir = compileJava.destinationDir
+
 minecraft {
     mappings channel: 'snapshot', version: '20171003-1.12'
     runs {
-        client { workingDirectory project.file('run/client') }
-        server { workingDirectory project.file('run/server') }
+        client {
+            workingDirectory project.file('run/client')
+            forceExit false
+        }
+        server {
+            workingDirectory project.file('run/server')
+            forceExit false
+        }
     }
 }
 dependencies {

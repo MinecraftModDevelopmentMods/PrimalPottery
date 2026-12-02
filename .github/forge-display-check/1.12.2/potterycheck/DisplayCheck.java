@@ -27,13 +27,14 @@ import net.minecraftforge.fml.relauncher.Side;
 import net.modcrafters.minecraft.primalpottery.legacy.PrimalPotteryForge;
 
 @Mod.EventBusSubscriber(modid = "primalpottery", value = Side.CLIENT)
-// Runs only in the disposable hosted world, under Xvfb with Mesa software rendering.
+// Runs only in the disposable hosted world, with Mesa software rendering.
 public final class DisplayCheck {
     private static boolean opening;
     private static boolean placed;
     private static int ticks;
     private static long firstFrame;
     private static long previousFrame;
+    private static long referenceStarted;
     private static final ArrayList<Long> frames = new ArrayList<>();
     private static final String WORLD = "painted-pot-display";
 
@@ -41,6 +42,12 @@ public final class DisplayCheck {
         if (event.phase != TickEvent.Phase.END) return;
         Minecraft mc = Minecraft.getMinecraft();
         if (!opening && mc.currentScreen instanceof GuiMainMenu) {
+            for (String texture : new String[]{"block/fired_clay", "block/pottery_inks"}) {
+                String id = "primalpottery:" + texture;
+                if (!id.equals(mc.getTextureMapBlocks().getAtlasSprite(id).getIconName())) {
+                    throw new AssertionError("Missing pottery texture " + id);
+                }
+            }
             opening = true;
             mc.gameSettings.limitFramerate = 30;
             mc.gameSettings.pauseOnLostFocus = false;
@@ -77,7 +84,15 @@ public final class DisplayCheck {
     @SubscribeEvent public static void frame(TickEvent.RenderTickEvent event) throws Exception {
         if (!placed || event.phase != TickEvent.Phase.END) return;
         Minecraft mc = Minecraft.getMinecraft();
-        if (mc.player == null || mc.currentScreen != null || mc.player.posZ > -18) return;
+        if (mc.player == null || mc.currentScreen != null) return;
+        if (referenceStarted != 0) {
+            if (mc.player.posX > 39 && System.nanoTime() - referenceStarted > 4_000_000_000L) {
+                screenshot(mc, "reference.png");
+                mc.shutdown();
+            }
+            return;
+        }
+        if (mc.player.posZ > -18) return;
         long now = System.nanoTime();
         if (firstFrame == 0) {
             for (int x = -10; x < 10; x++) for (int y = 80; y < 90; y++) {
@@ -89,12 +104,31 @@ public final class DisplayCheck {
         if (now - firstFrame > 5_000_000_000L) frames.add(now - previousFrame);
         previousFrame = now;
         if (now - firstFrame < 17_000_000_000L) return;
-        placed = false;
         Collections.sort(frames);
         String report = String.format(Locale.ROOT, "200 checkerboard pots, %d frames, p50 %.2f ms, p95 %.2f ms (30 FPS cap)",
                 frames.size(), frames.get(frames.size() / 2) / 1e6, frames.get(frames.size() * 95 / 100) / 1e6);
-        ScreenShotHelper.saveScreenshot(new File("."), "pots.png", mc.displayWidth, mc.displayHeight, mc.getFramebuffer());
+        screenshot(mc, "pots.png");
         Files.write(Paths.get("display-check.txt"), Collections.singletonList(report));
-        mc.shutdown();
+        referenceStarted = now;
+        showReference(mc);
+    }
+
+    private static void showReference(Minecraft mc) {
+        mc.gameSettings.hideGUI = false;
+        net.minecraft.server.MinecraftServer server = mc.getIntegratedServer();
+        server.addScheduledTask(() -> {
+            WorldServer level = server.getWorld(0);
+            level.setBlockState(new BlockPos(40, 79, -2), Blocks.STONE.getDefaultState());
+            level.setBlockState(new BlockPos(40, 80, 0), Blocks.STONE.getDefaultState());
+            level.setBlockState(new BlockPos(40, 81, 0), PrimalPotteryForge.POT.getDefaultState());
+            net.minecraft.entity.player.EntityPlayerMP player = server.getPlayerList().getPlayers().get(0);
+            player.inventory.setInventorySlotContents(player.inventory.currentItem, new ItemStack(PrimalPotteryForge.POT));
+            player.inventoryContainer.detectAndSendChanges();
+            player.connection.setPlayerLocation(40.5, 80, -1.5, 0, 15);
+        });
+    }
+
+    private static void screenshot(Minecraft mc, String name) throws Exception {
+        ScreenShotHelper.saveScreenshot(new File("."), name, mc.displayWidth, mc.displayHeight, mc.getFramebuffer());
     }
 }

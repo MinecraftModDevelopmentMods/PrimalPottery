@@ -30,13 +30,14 @@ import net.minecraftforge.fml.common.Mod;
 import net.minecraftforge.registries.ForgeRegistries;
 
 @Mod.EventBusSubscriber(modid = "primalpottery", value = Dist.CLIENT)
-// Runs only in the disposable hosted world, under Xvfb with Mesa software rendering.
+// Runs only in the disposable hosted world, with Mesa software rendering.
 public final class DisplayCheck {
     private static boolean opening;
     private static boolean placed;
     private static int ticks;
     private static long firstFrame;
     private static long previousFrame;
+    private static long referenceStarted;
     private static final ArrayList<Long> frames = new ArrayList<>();
     private static final String WORLD = "painted-pot-display";
 
@@ -84,7 +85,15 @@ public final class DisplayCheck {
     @SubscribeEvent public static void frame(TickEvent.RenderTickEvent event) throws Exception {
         if (!placed || event.phase != TickEvent.Phase.END) return;
         Minecraft mc = Minecraft.getInstance();
-        if (mc.player == null || mc.screen != null || mc.player.getZ() > -18) return;
+        if (mc.player == null || mc.screen != null) return;
+        if (referenceStarted != 0) {
+            if (mc.player.getX() > 39 && System.nanoTime() - referenceStarted > 4_000_000_000L) {
+                screenshot(mc, "reference.png");
+                mc.stop();
+            }
+            return;
+        }
+        if (mc.player.getZ() > -18) return;
         long now = System.nanoTime();
         if (firstFrame == 0) {
             for (int x = -10; x < 10; x++) for (int y = 80; y < 90; y++) {
@@ -96,12 +105,32 @@ public final class DisplayCheck {
         if (now - firstFrame > 5_000_000_000L) frames.add(now - previousFrame);
         previousFrame = now;
         if (now - firstFrame < 17_000_000_000L) return;
-        placed = false;
         Collections.sort(frames);
         String report = String.format(Locale.ROOT, "200 checkerboard pots, %d frames, p50 %.2f ms, p95 %.2f ms (30 FPS cap)",
                 frames.size(), frames.get(frames.size() / 2) / 1e6, frames.get(frames.size() * 95 / 100) / 1e6);
-        try (var image = Screenshot.takeScreenshot(mc.getMainRenderTarget())) { image.writeToFile(new File("pots.png")); }
+        screenshot(mc, "pots.png");
         Files.write(Paths.get("display-check.txt"), Collections.singletonList(report));
-        mc.stop();
+        referenceStarted = now;
+        showReference(mc);
+    }
+
+    private static void showReference(Minecraft mc) {
+        mc.options.hideGui = false;
+        var server = mc.getSingleplayerServer();
+        server.execute(() -> {
+            ServerLevel level = server.overworld();
+            var block = ForgeRegistries.BLOCKS.getValue(new ResourceLocation("primalpottery", "pottery"));
+            level.setBlockAndUpdate(new BlockPos(40, 79, -2), Blocks.STONE.defaultBlockState());
+            level.setBlockAndUpdate(new BlockPos(40, 80, 0), Blocks.STONE.defaultBlockState());
+            level.setBlockAndUpdate(new BlockPos(40, 81, 0), block.defaultBlockState());
+            var player = server.getPlayerList().getPlayers().get(0);
+            player.setItemInHand(net.minecraft.world.InteractionHand.MAIN_HAND, new ItemStack(block));
+            player.inventoryMenu.broadcastChanges();
+            player.connection.teleport(40.5, 80, -1.5, 0, 15);
+        });
+    }
+
+    private static void screenshot(Minecraft mc, String name) throws Exception {
+        try (var image = Screenshot.takeScreenshot(mc.getMainRenderTarget())) { image.writeToFile(new File(name)); }
     }
 }
