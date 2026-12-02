@@ -162,22 +162,22 @@ public final class Sprites {
         int green = (color >> 8) & 255;
         int blue = color & 255;
         if (first != null) {
-            write(first, sprite, buffer, pose, light, red, green, blue, 255, shade);
+            write(first.quads(), sprite, buffer, pose, light, red, green, blue, 255, shade);
         }
         if (second != null) {
-            write(second, sprite, buffer, pose, light, red, green, blue, 255, shade);
+            write(second.quads(), sprite, buffer, pose, light, red, green, blue, 255, shade);
         }
     }
 
     private static void write(Mesh mesh, @Nullable TextureAtlasSprite forced, VertexConsumer buffer, PoseStack.Pose pose, int light, int alpha) {
-        write(mesh, forced, buffer, pose, light, 255, 255, 255, alpha, false);
+        write(mesh.quads(), forced, buffer, pose, light, 255, 255, 255, alpha, false);
     }
 
-    private static void write(Mesh mesh, @Nullable TextureAtlasSprite forced, VertexConsumer buffer, PoseStack.Pose pose, int light, int red, int green, int blue, int alpha, boolean shade) {
+    private static void write(Iterable<Mesh.Quad> faces, @Nullable TextureAtlasSprite forced, VertexConsumer buffer, PoseStack.Pose pose, int light, int red, int green, int blue, int alpha, boolean shade) {
         Vector3f transformed = new Vector3f();
         Mesh.Texture lastTexture = null;
         TextureAtlasSprite lastSprite = null;
-        for (Mesh.Quad quad : mesh.quads()) {
+        for (Mesh.Quad quad : faces) {
             boolean paint = quad.texture == Mesh.Texture.PIGMENT;
             TextureAtlasSprite sprite = forced;
             if (sprite == null || paint) {
@@ -208,6 +208,10 @@ public final class Sprites {
         }
     }
 
+    static void drawPlacedClay(Iterable<Mesh.Quad> faces, VertexConsumer buffer, PoseStack.Pose pose, int light, TextureAtlasSprite sprite, int color) {
+        write(faces, sprite, buffer, pose, light, color >> 16 & 255, color >> 8 & 255, color & 255, 255, false);
+    }
+
     private static float curvedShade(float nx, float ny, float nz) {
         return nx * nx * 0.6F + nz * nz * 0.8F + ny * ny * (ny > 0 ? 1.0F : 0.5F);
     }
@@ -227,7 +231,7 @@ public final class Sprites {
     }
 
     public static void drawTinted(Mesh mesh, VertexConsumer buffer, PoseStack.Pose pose, int light, int color) {
-        write(mesh, null, buffer, pose, light, (color >> 16) & 255, (color >> 8) & 255, color & 255, 255, false);
+        write(mesh.quads(), null, buffer, pose, light, (color >> 16) & 255, (color >> 8) & 255, color & 255, 255, false);
     }
 
     public static void drawFluid(Mesh mesh, VertexConsumer buffer, PoseStack.Pose pose, int light, TextureAtlasSprite sprite, int color) {
@@ -251,9 +255,13 @@ public final class Sprites {
     }
 
     static void drawPaint(Mesh overlay, PaintAtlas.Tile tile, VertexConsumer buffer, PoseStack.Pose pose, int light, boolean shade) {
+        drawPaint(overlay.quads(), tile, buffer, pose, light, shade);
+    }
+
+    static void drawPaint(Iterable<Mesh.Quad> faces, PaintAtlas.Tile tile, VertexConsumer buffer, PoseStack.Pose pose, int light, boolean shade) {
         tile.page().upload();
         Vector3f transformed = new Vector3f();
-        for (Mesh.Quad quad : overlay.quads()) {
+        for (Mesh.Quad quad : faces) {
             for (int v = 0; v < 4; v++) {
                 float u = (tile.x() + quad.u[v]) / PaintAtlas.SIZE;
                 float t = (tile.y() + quad.v[v]) / PaintAtlas.SIZE;

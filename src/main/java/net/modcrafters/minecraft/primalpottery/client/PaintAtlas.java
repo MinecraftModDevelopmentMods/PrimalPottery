@@ -54,7 +54,7 @@ public final class PaintAtlas {
 
         Page(int index) {
             this.index = index;
-            texture = Ids.of("dynamic/pottery_paint_" + index);
+            texture = pageTexture(index);
             //? if >=26.1 {
             image = new DynamicTexture(texture::toString, SIZE, SIZE, true);
             //?} else
@@ -71,6 +71,10 @@ public final class PaintAtlas {
     }
 
     private PaintAtlas() {}
+
+    public static Identifier pageTexture(int index) {
+        return Ids.of("dynamic/pottery_paint_" + index);
+    }
 
     public static void clear() {
         for (Page page : pages) {

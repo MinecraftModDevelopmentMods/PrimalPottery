@@ -10,6 +10,8 @@ import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.mojang.blaze3d.vertex.PoseStack;
+import net.minecraft.core.Direction;
+import net.minecraft.world.phys.Vec3;
 import java.util.ArrayList;
 import java.util.List;
 import net.modcrafters.minecraft.primalpottery.pottery.PlatterSegments;
@@ -71,6 +73,31 @@ class MeshTest {
             }
             for (int count : facets) assertEquals(4, count);
         }
+    }
+
+    @Test
+    void placedFacesUseTheWindingOfBothTriangles() {
+        var mesh = new Mesh();
+        mesh.boxFace(0, 0, 0, 2, 2, 0, Direction.SOUTH, Mesh.Texture.FIRED_CLAY);
+        var quad = mesh.quads().getFirst();
+        quad.z[3] = 2; // The second triangle now faces sideways as well as forward.
+        var faces = mesh.placedFaces();
+        assertSame(quad, faces.visibleFrom(new Vec3(1, 1, 4)).iterator().next());
+        assertTrue(faces.visibleFrom(new Vec3(8, 1, -1)).iterator().hasNext());
+        assertFalse(faces.visibleFrom(new Vec3(1, 1, -4)).iterator().hasNext());
+    }
+
+    @Test
+    void repeatedCornerOnARimFacetDoesNotHideItsVisibleTriangle() {
+        var mesh = new Mesh();
+        mesh.boxFace(0, 0, 0, 2, 2, 0, Direction.SOUTH, Mesh.Texture.FIRED_CLAY);
+        var quad = mesh.quads().getFirst();
+        quad.x[3] = quad.x[2];
+        var faces = mesh.placedFaces();
+        for (double z : new double[]{0, 1}) {
+            assertSame(quad, faces.visibleFrom(new Vec3(1, 1, z)).iterator().next());
+        }
+        assertFalse(faces.visibleFrom(new Vec3(1, 1, -1)).iterator().hasNext());
     }
 
     @Test

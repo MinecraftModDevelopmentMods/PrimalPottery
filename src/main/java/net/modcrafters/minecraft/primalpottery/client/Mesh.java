@@ -87,6 +87,13 @@ public final class Mesh {
     }
 
     private Mesh paintSurface;
+    private PlacedFaces placedFaces;
+
+    /** Only requested after shaping and scaling are complete. */
+    synchronized PlacedFaces placedFaces() {
+        if (placedFaces == null) placedFaces = new PlacedFaces(quads);
+        return placedFaces;
+    }
 
     /** Called on a cached fired vessel with its original placement and width. */
     synchronized Mesh paintSurface(double x, double y, double z, Pottery pottery, double width) {
