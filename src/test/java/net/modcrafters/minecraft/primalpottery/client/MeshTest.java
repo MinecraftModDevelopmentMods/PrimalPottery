@@ -83,8 +83,8 @@ class MeshTest {
         quad.z[3] = 2; // The second triangle now faces sideways as well as forward.
         var faces = mesh.placedFaces();
         assertSame(quad, faces.visibleFrom(new Vec3(1, 1, 4)).iterator().next());
-        assertTrue(faces.visibleFrom(new Vec3(8, 1, -1)).iterator().hasNext());
-        assertFalse(faces.visibleFrom(new Vec3(1, 1, -4)).iterator().hasNext());
+        assertTrue(faces.visibleFrom(new Vec3(20, 1, -9)).iterator().hasNext());
+        assertFalse(faces.visibleFrom(new Vec3(1, 1, -12)).iterator().hasNext());
     }
 
     @Test
@@ -94,10 +94,10 @@ class MeshTest {
         var quad = mesh.quads().getFirst();
         quad.x[3] = quad.x[2];
         var faces = mesh.placedFaces();
-        for (double z : new double[]{0, 1}) {
+        for (double z : new double[]{-3.2, 0, 1}) {
             assertSame(quad, faces.visibleFrom(new Vec3(1, 1, z)).iterator().next());
         }
-        assertFalse(faces.visibleFrom(new Vec3(1, 1, -1)).iterator().hasNext());
+        assertFalse(faces.visibleFrom(new Vec3(1, 1, -5)).iterator().hasNext());
     }
 
     @Test

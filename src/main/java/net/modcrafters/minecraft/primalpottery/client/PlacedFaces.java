@@ -7,6 +7,8 @@ import net.minecraft.world.phys.Vec3;
 
 /** Face planes for the back-face-culled render pass of a finished, placed pot. */
 final class PlacedFaces {
+    // Camera bobbing shifts the projected eye by up to 0.1 blocks after the camera position is read.
+    private static final double EYE_MARGIN = 4.0; // 1/8 block in the mesh's 32 units per block.
     private final Face[] faces;
 
     PlacedFaces(List<Mesh.Quad> quads) {
@@ -53,7 +55,7 @@ final class PlacedFaces {
             Vec3 origin = corner(q, 0);
             Vec3 normal = corner(q, b).subtract(origin).cross(corner(q, c).subtract(origin));
             // Keep grazing faces. A zero-area triangle has no fragments from either side.
-            double offset = -normal.dot(origin) + 1e-4 * normal.length();
+            double offset = -normal.dot(origin) + EYE_MARGIN * normal.length();
             return new Plane(normal.x, normal.y, normal.z, offset);
         }
 
