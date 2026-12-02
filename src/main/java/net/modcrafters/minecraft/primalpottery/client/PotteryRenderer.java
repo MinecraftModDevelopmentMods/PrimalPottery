@@ -24,7 +24,6 @@ import net.modcrafters.minecraft.primalpottery.block.PotteryBlockEntity;
 import net.modcrafters.minecraft.primalpottery.pottery.Pottery;
 import net.modcrafters.minecraft.primalpottery.pottery.FacePaint;
 import net.modcrafters.minecraft.primalpottery.pottery.VesselContents;
-import net.minecraft.world.phys.AABB;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.client.renderer.texture.OverlayTexture;
@@ -110,7 +109,7 @@ public final class PotteryRenderer implements BlockEntityRenderer<PotteryBlockEn
             net.minecraft.client.renderer.state.level.CameraRenderState camera
     ) {
         PlacedPot[] bodies = bodies(state.slots, state.lids);
-        List<FluidDraw> draws = fluids(state.slots, state.contents);
+        List<FluidDraw> draws = fluids(bodies, state.slots, state.contents);
         boolean solidFluid = has(draws, true);
         boolean translucent = has(draws, false);
         if (!occupied(state.slots) && !solidFluid && !translucent) {
@@ -190,7 +189,7 @@ public final class PotteryRenderer implements BlockEntityRenderer<PotteryBlockEn
         var lids = blockEntity.lids();
         PlacedPot[] bodies = bodies(slots, lids);
         List<Planting> plantings = plantings(slots, blockEntity);
-        List<FluidDraw> draws = fluids(slots, blockEntity.contents());
+        List<FluidDraw> draws = fluids(bodies, slots, blockEntity.contents());
         boolean solidFluid = has(draws, true);
         boolean translucent = has(draws, false);
         if (!occupied(slots) && !solidFluid && !translucent) {
@@ -396,22 +395,36 @@ public final class PotteryRenderer implements BlockEntityRenderer<PotteryBlockEn
     private final Map<Pottery, PlacedPot[]> placed = new WeakHashMap<>();
 
     private static final class PlacedPot {
-        final Mesh vessel = new Mesh();
+        final Mesh vessel;
         Mesh lid;
         Mesh paint;
         PaintAtlas.Tile tile;
 
-        PlacedPot(Pottery pottery, double x, double z) {
-            vessel.vessel(x, 0, z, pottery.discs(), Mesh.Texture.FIRED_CLAY);
-            vessel.fitSprite();
-            if (!FacePaint.EMPTY.equals(pottery.paint())) {
-                Mesh overlay = FlowerPaint.overlay(vessel, x, 0, z, pottery);
-                if (pottery.hasFlowerPaint() && !pottery.isPlate()) {
-                    vessel.add(overlay);
-                } else {
-                    paint = overlay;
-                    tile = PaintAtlas.acquire(pottery.paint());
+        private Mesh fluid;
+        private int fluidAmount;
+
+        Mesh fluidMesh(int slot, Pottery pottery, int amount) {
+            if (fluid == null || amount != fluidAmount) {
+                var center = PotteryBlockEntity.box(slot, pottery.size()).getCenter();
+                double x = center.x * 32, z = center.z * 32;
+                Mesh mesh = new Mesh();
+                mesh.cavity(x, 0, z, pottery, amount);
+                if (slot >= PotteryBlockEntity.CORNERS) {
+                    mesh.scaleWidth(x, z, PotteryBlockEntity.PLATE_SCALE);
                 }
+                fluid = mesh;
+                fluidAmount = amount;
+            }
+            return fluid;
+        }
+
+        PlacedPot(Pottery pottery, double x, double z, double width) {
+            vessel = Mesh.placedVessel(x, z, pottery, width);
+            if (!FacePaint.EMPTY.equals(pottery.paint()) && (pottery.isPlate() || !pottery.hasFlowerPaint())) {
+                paint = FlowerPaint.overlay(vessel, x, 0, z, pottery);
+                // Plate paint is generated from the unscaled profile, vessel paint from the mesh.
+                if (pottery.isPlate() && width != 1) paint.scaleWidth(x, z, width);
+                tile = PaintAtlas.acquire(pottery.paint());
             }
         }
     }
@@ -426,12 +439,8 @@ public final class PotteryRenderer implements BlockEntityRenderer<PotteryBlockEn
                 var center = PotteryBlockEntity.box(i, pottery.size()).getCenter();
                 double x = center.x * 32, z = center.z * 32;
                 if (positions[i] == null) {
-                    var body = new PlacedPot(pottery, x, z);
-                    if (i >= PotteryBlockEntity.CORNERS) {
-                        body.vessel.scaleWidth(x, z, PotteryBlockEntity.PLATE_SCALE);
-                        if (body.paint != null) body.paint.scaleWidth(x, z, PotteryBlockEntity.PLATE_SCALE);
-                    }
-                    positions[i] = body;
+                    double width = i >= PotteryBlockEntity.CORNERS ? PotteryBlockEntity.PLATE_SCALE : 1;
+                    positions[i] = new PlacedPot(pottery, x, z, width);
                 }
                 if (lids[i]) {
                     var cover = pottery.cover();
@@ -460,7 +469,7 @@ public final class PotteryRenderer implements BlockEntityRenderer<PotteryBlockEn
         }
     }
 
-    private static List<FluidDraw> fluids(Pottery[] slots, VesselContents[] contents) {
+    private static List<FluidDraw> fluids(PlacedPot[] bodies, Pottery[] slots, VesselContents[] contents) {
         List<FluidDraw> draws = new ArrayList<>();
         if (contents == null) {
             return draws;
@@ -475,12 +484,7 @@ public final class PotteryRenderer implements BlockEntityRenderer<PotteryBlockEn
             if (sprite == null) {
                 continue;
             }
-            Mesh body = new Mesh();
-            AABB box = PotteryBlockEntity.box(index, pottery.size());
-            body.cavity(box.getCenter().x * 32, 0, box.getCenter().z * 32, pottery, held.amount());
-            if (index >= PotteryBlockEntity.CORNERS) {
-                body.scaleWidth(box.getCenter().x * 32, box.getCenter().z * 32, PotteryBlockEntity.PLATE_SCALE);
-            }
+            Mesh body = bodies[index].fluidMesh(index, pottery, held.amount());
             if (body.quads().isEmpty()) {
                 continue;
             }

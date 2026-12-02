@@ -8,28 +8,17 @@ After publishing, the action commits the next development version and changelog 
 
 ## Unreleased
 
-- Raw pottery and empty fired pottery each stack to 16 small pieces or 4 large pieces when their shapes and finishes match. Filling a vessel or changing its lid affects one piece at a time.
-- Inventory icons show a fluid level gauge, including when the lid is on. Open vessels also show their fluid surface.
-- Middle-click in Creative to copy the piece under the crosshair, including its shape, dye, lid, and contents.
-
-- You can fill or break a pot through an empty slot in front of it. Aim at the floor of an empty slot to place another pot there.
-
-- Fired vessels and lids have the reddish, pixel-grained finish of a flower pot. Light wraps smoothly around the belly and shoulders, and dyed vessels show the same grain in their chosen color.
-
-- Right-click a potted tree with the same type of sapling to grow a new shape for free. The pot saves the shape you choose between visits.
-
-- Large pots holding at least 1,000 mL take dirt, grass blocks, or sand. Plant tall flowers or grow a miniature tree from a sapling. Each generated tree block is two Minecraft texture pixels wide and uses its own block textures.
-
-- Fill an open, empty small pot of at least 250 mL with dirt, a grass block, or sand. Both pot sizes accept short grass and anything a vanilla flower pot accepts. An empty-hand click takes the plant out, and a second click takes the soil.
-
-- Shape or hollow clay directly on the template, undo a stroke, and stamp the blueprint when the pot looks right. Drag the display block to see four small pots or one large pot from another angle.
-- Hover over the clay to see which ring you are shaping. The editor shows how many mL the pot will hold and keeps clay around the hollow when you pinch a narrow shoulder.
-- Capacity follows the smoothed hollow from floor to lip. Narrowing or shortening a nearly full-size template still changes its mL. The wooden wheel guides now meet the finished clay along its curve.
-- Adjust the template height with − and +. Small pots hold up to 1,000 mL and take a clay ball on the wheel. Large pots hold up to 4,000 mL, take a clay block, and have lids fitted to the outer rim.
-- Small templates give you 16 × 16 × 16 units of clay. Craft a clay block with a stick for a 32 × 32 × 32 large template. Its finished vessel takes a whole block.
-
-- A new pot is a rounded jug with an open mouth, and its clay uses Minecraft's terracotta pixels instead of one picture stretched over the shape.
-- Thrown and placed pottery curves from one width to the next, so the shape looks smoother. Liquid inside follows that curve.
+- Large displays of matching pottery render faster. Filled pots reuse their liquid surface until the level changes, and wheels reuse their wooden guides until you change the blueprint.
+- Use the new painting table while holding fired pottery. Paint one face and the pattern repeats around the vessel. Each square costs 1 mL of paint, and one matching dye refills 100 mL. You can erase squares or undo your last stroke.
+- Shape a shallow small pot to make a plate. Paint from its center to its rim and place up to four plates along the edges of a block. Right-click an open plate with a non-block item to display one, then use an empty hand to take it back.
+- Shape and hollow clay directly on the template. Hover to see the ring you’re editing, adjust the height with − and +, and undo strokes before stamping the blueprint. The editor keeps clay around the hollow at narrow shoulders and shows how many mL it will hold. Drag the preview to see how four small pots or one large pot will sit on a block.
+- A small template gives you 16 × 16 × 16 units of clay. Use a clay ball on the wheel to throw a vessel that holds up to 1,000 mL. Craft a clay block with a stick for a 32 × 32 × 32 large template. A large vessel takes a clay block, holds up to 4,000 mL, and has a lid fitted to its outer rim.
+- New templates start as open-mouthed jugs. Thrown and placed pots have smoother curves, and capacity follows the hollow from floor to lip, even near the template’s size limit. Fired pots and lids have the reddish grain of a flower pot, with smoother lighting around the belly and shoulders. Dyed pottery keeps the grain in its chosen color.
+- The pottery wheel has a pegged wooden frame and stone wheels. Its wooden guides follow the blueprint’s curve and stay still as the clay spins and throws off flecks.
+- Fill an open, empty pot with dirt, a grass block, or sand. Small pots need at least 250 mL of capacity and large pots need 1,000 mL. Both sizes take short grass and vanilla flower-pot plants. A message explains when a pot can’t take soil. An empty hand removes the plant first, then the soil.
+- Large planters also take tall flowers and grow miniature trees with their original bark and leaf textures. Each tree block is two texture pixels wide. Use the same sapling to reroll the tree for free. Its shape is saved between visits.
+- Matching raw pieces and matching empty fired pieces stack to 16 small or 4 large. Filling a vessel or changing its lid affects one piece. Inventory icons show a fill gauge even with the lid on, and open pots show the liquid surface. When you inspect a pot, you can see the lid on the rim or beside it.
+- Aim through an empty slot to fill or break the pot behind it, or aim at the slot floor to place another piece. In Creative, middle-click copies the targeted piece with its shape, dye, lid, and contents.
 
 ## 0.0.2
 

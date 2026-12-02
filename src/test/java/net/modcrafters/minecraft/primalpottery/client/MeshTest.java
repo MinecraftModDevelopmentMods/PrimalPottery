@@ -2,6 +2,8 @@ package net.modcrafters.minecraft.primalpottery.client;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotSame;
+import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.mojang.blaze3d.vertex.PoseStack;
@@ -13,6 +15,25 @@ import org.joml.Vector3f;
 import org.junit.jupiter.api.Test;
 
 class MeshTest {
+    @Test
+    void firedMeshCacheReusesEqualProfilesAndKeepsFinishesAndPositionsSeparate() {
+        Pottery jug = Pottery.jug();
+        Mesh plain = Mesh.firedVessel(0, 0, 0, jug);
+        assertSame(plain, Mesh.firedVessel(0, 0, 0, Pottery.load(jug.save())));
+        assertNotSame(plain, Mesh.firedVessel(0, 0, 0, new Pottery(jug.size(), jug.discs(), true)));
+        assertNotSame(plain, Mesh.firedVessel(8, 0, 0, jug));
+        var custom = new Pottery(jug.size(), jug.discs(), jug.paint().with(48, 3));
+        assertSame(plain, Mesh.placedVessel(0, 0, custom, 1));
+        assertNotSame(plain, Mesh.firedVessel(0, 0, 0, custom));
+        var plate = new Pottery(List.of(new PotteryDisc(2, 8, 6), new PotteryDisc(1, 7, 0)));
+        var full = Mesh.placedVessel(0, 0, plate, 1);
+        float fullX = full.quads().getFirst().x[0];
+        var narrow = Mesh.placedVessel(0, 0, plate, 0.75);
+        assertTrue(Math.abs(fullX) > 0.01F);
+        assertEquals(fullX * 0.75F, narrow.quads().getFirst().x[0], 1e-5F);
+        assertEquals(fullX, full.quads().getFirst().x[0]);
+    }
+
     @Test
     void platePaintSpansFloorInnerWallAndRimOnAllEightSectors() {
         var plate = new Pottery(List.of(new PotteryDisc(2, 8, 6), new PotteryDisc(1, 7, 0)));

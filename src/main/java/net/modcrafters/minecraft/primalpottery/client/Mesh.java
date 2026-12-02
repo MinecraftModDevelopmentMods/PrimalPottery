@@ -1,12 +1,14 @@
 package net.modcrafters.minecraft.primalpottery.client;
 
 import java.util.ArrayList;
-import net.modcrafters.minecraft.primalpottery.pottery.PotteryProfile;
-import net.modcrafters.minecraft.primalpottery.pottery.PotteryProfile.Station;
+import java.util.LinkedHashMap;
 import java.util.List;
 import net.minecraft.core.Direction;
+import net.modcrafters.minecraft.primalpottery.pottery.FacePaint;
 import net.modcrafters.minecraft.primalpottery.pottery.Pottery;
 import net.modcrafters.minecraft.primalpottery.pottery.PotteryDisc;
+import net.modcrafters.minecraft.primalpottery.pottery.PotteryProfile;
+import net.modcrafters.minecraft.primalpottery.pottery.PotteryProfile.Station;
 
 public final class Mesh {
     static final double FLUID_INSET = 0.05;
@@ -53,13 +55,37 @@ public final class Mesh {
         return this.quads;
     }
 
+    private record FiredKey(boolean plate, double x, double y, double z, double width, List<PotteryDisc> discs, FacePaint paint) {}
+    private static final LinkedHashMap<FiredKey, Mesh> firedMeshes = new LinkedHashMap<>(16, 0.75F, true);
+    private static int cachedQuads;
+
     static Mesh firedVessel(double x, double y, double z, Pottery pottery) {
-        if (!net.modcrafters.minecraft.primalpottery.pottery.FacePaint.EMPTY.equals(pottery.paint())) {
-            return FlowerPaint.vessel(x, y, z, pottery);
+        return firedVessel(x, y, z, pottery, pottery.paint(), 1);
+    }
+
+    static Mesh placedVessel(double x, double z, Pottery pottery, double width) {
+        FacePaint bakedPaint = pottery.hasFlowerPaint() && !pottery.isPlate() ? FacePaint.FLOWER : FacePaint.EMPTY;
+        return firedVessel(x, 0, z, pottery, bakedPaint, width);
+    }
+
+    /** Shared read-only geometry. Placed custom designs draw their paint atlas separately. */
+    private static synchronized Mesh firedVessel(double x, double y, double z, Pottery pottery, FacePaint bakedPaint, double width) {
+        FiredKey key = new FiredKey(pottery.isPlate(), x, y, z, width, pottery.discs(), bakedPaint);
+        Mesh mesh = firedMeshes.get(key);
+        if (mesh == null) {
+            mesh = new Mesh();
+            mesh.vessel(x, y, z, pottery.discs(), Texture.FIRED_CLAY);
+            mesh.fitSprite();
+            if (!FacePaint.EMPTY.equals(bakedPaint)) {
+                FlowerPaint.apply(mesh, x, y, z, pottery);
+            }
+            if (width != 1) mesh.scaleWidth(x, z, width);
+            firedMeshes.put(key, mesh);
+            cachedQuads += mesh.quads().size();
+            while (firedMeshes.size() > 64 || cachedQuads > 32768) {
+                cachedQuads -= firedMeshes.pollFirstEntry().getValue().quads().size();
+            }
         }
-        Mesh mesh = new Mesh();
-        mesh.vessel(x, y, z, pottery.discs(), Texture.FIRED_CLAY);
-        mesh.fitSprite();
         return mesh;
     }
 
