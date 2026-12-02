@@ -39,7 +39,10 @@ public final class PaintedVessel {
     public static final class PaintTile {
         private final double u, v, size;
 
-        public PaintTile(double u, double v, double size) {
+        private final boolean opaque;
+
+        public PaintTile(double u, double v, double size, boolean opaque) {
+            this.opaque = opaque;
             this.u = u;
             this.v = v;
             this.size = size;
@@ -92,19 +95,22 @@ public final class PaintedVessel {
                 continue;
             }
             if (low.radius() == 0 && high.radius() == 0) continue;
+            boolean covered = outside && tile != null && tile.opaque && paintSpan > 0
+                    && low.y() >= paintTop - paintSpan && high.y() <= paintTop;
             for (int side = 0; side < SIDES; side++) {
-                Vertex a = vertex(side, low.radius(), low.y(), 0, 16);
-                Vertex b = vertex(side + 1, low.radius(), low.y(), 16, 16);
-                Vertex c = vertex(side + 1, high.radius(), high.y(), 16, 0);
-                Vertex d = vertex(side, high.radius(), high.y(), 0, 0);
-                if (outside) {
-                    faces.quad(b, a, d, c, CLAY);
-                    if (!FacePaint.EMPTY.equals(pot.paint())) paint(low, high, side);
-                } else {
-                    faces.quad(a, b, c, d, CLAY);
-                }
+                if (!covered) clayWall(low, high, side, outside);
+                if (outside && !FacePaint.EMPTY.equals(pot.paint())) paint(low, high, side);
             }
         }
+    }
+
+    private void clayWall(PotteryProfile.Station low, PotteryProfile.Station high, int side, boolean outside) {
+        Vertex a = vertex(side, low.radius(), low.y(), 0, 16);
+        Vertex b = vertex(side + 1, low.radius(), low.y(), 16, 16);
+        Vertex c = vertex(side + 1, high.radius(), high.y(), 16, 0);
+        Vertex d = vertex(side, high.radius(), high.y(), 0, 0);
+        if (outside) faces.quad(b, a, d, c, CLAY);
+        else faces.quad(a, b, c, d, CLAY);
     }
 
     private void ring(double y, double outer, double inner, boolean up) {

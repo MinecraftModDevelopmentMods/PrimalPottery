@@ -46,7 +46,7 @@ public class PaintedVesselTest {
             assertTrue(a.y < d.y);
             painted[0]++;
         };
-        new PaintedVessel(cylinder.withPaint(PaintedVessel.SAMPLE.paint()), inspect, new PaintedVessel.PaintTile(2, 5, 1));
+        new PaintedVessel(cylinder.withPaint(PaintedVessel.SAMPLE.paint()), inspect, new PaintedVessel.PaintTile(2, 5, 1, false));
         assertEquals(8, painted[0]);
     }
 }

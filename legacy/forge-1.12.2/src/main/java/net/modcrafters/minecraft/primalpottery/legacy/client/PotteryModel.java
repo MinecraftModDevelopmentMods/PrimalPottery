@@ -36,6 +36,7 @@ import org.apache.commons.lang3.tuple.Pair;
 @Mod.EventBusSubscriber(modid = "primalpottery", value = Side.CLIENT)
 public final class PotteryModel extends BakedModelWrapper<IBakedModel> {
     private static final ResourceLocation INKS = new ResourceLocation("primalpottery", "block/pottery_inks");
+    private static final ResourceLocation PAINT_SHEET = new ResourceLocation("primalpottery", "block/paint_sheet");
     private final PotteryQuads bakery;
     private final List<BakedQuad> item;
     private final ItemOverrideList overrides = new ItemOverrideList(Collections.emptyList()) {
@@ -55,14 +56,18 @@ public final class PotteryModel extends BakedModelWrapper<IBakedModel> {
                 new ModelResourceLocation(PrimalPotteryForge.ID, "inventory"));
     }
 
-    @SubscribeEvent public static void stitch(TextureStitchEvent.Pre event) { event.getMap().registerSprite(INKS); }
+    @SubscribeEvent public static void stitch(TextureStitchEvent.Pre event) {
+        event.getMap().registerSprite(INKS);
+        event.getMap().setTextureEntry(new PaintSheet(PAINT_SHEET.toString()));
+    }
 
     @SubscribeEvent public static void bake(ModelBakeEvent event) {
         TextureAtlasSprite inks = Minecraft.getMinecraft().getTextureMapBlocks().getAtlasSprite(INKS.toString());
+        TextureAtlasSprite sheet = Minecraft.getMinecraft().getTextureMapBlocks().getAtlasSprite(PAINT_SHEET.toString());
         for (String variant : new String[]{"normal", "inventory"}) {
             ModelResourceLocation key = new ModelResourceLocation(PrimalPotteryForge.ID, variant);
             IBakedModel base = event.getModelRegistry().getObject(key);
-            PotteryQuads bakery = new PotteryQuads(base.getParticleTexture(), inks);
+            PotteryQuads bakery = new PotteryQuads(base.getParticleTexture(), inks, sheet);
             event.getModelRegistry().putObject(key, new PotteryModel(base, bakery, bakery.model(PaintedVessel.SAMPLE)));
         }
     }

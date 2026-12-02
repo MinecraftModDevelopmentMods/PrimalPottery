@@ -3,9 +3,11 @@ package potterycheck;
 import java.io.File;
 import java.nio.file.Files;
 import java.nio.file.Paths;
-import java.util.ArrayList;
-import java.util.Collections;
-import java.util.Locale;
+import java.util.Arrays;
+import java.util.List;
+import net.minecraft.block.state.IBlockState;
+import net.minecraft.client.renderer.block.model.BakedQuad;
+import net.minecraft.tileentity.TileEntity;
 import net.minecraft.client.Minecraft;
 import net.modcrafters.minecraft.primalpottery.pottery.FacePaint;
 import net.modcrafters.minecraft.primalpottery.pottery.Pottery;
@@ -27,15 +29,16 @@ import net.minecraftforge.fml.relauncher.Side;
 import net.modcrafters.minecraft.primalpottery.legacy.PrimalPotteryForge;
 
 @Mod.EventBusSubscriber(modid = "primalpottery", value = Side.CLIENT)
-// Runs only in the disposable hosted world, with Mesa software rendering.
+// Runs only in the disposable display-check world.
 public final class DisplayCheck {
+    private static final Pottery CHECKER = checkerboardJug();
     private static boolean opening;
     private static boolean placed;
     private static int ticks;
     private static long firstFrame;
     private static long previousFrame;
     private static long referenceStarted;
-    private static final ArrayList<Long> frames = new ArrayList<>();
+    private static final FrameReport frames = new FrameReport();
     private static final String WORLD = "painted-pot-display";
 
     @SubscribeEvent public static void tick(TickEvent.ClientTickEvent event) {
@@ -66,14 +69,17 @@ public final class DisplayCheck {
         }
     }
 
+    private static Pottery checkerboardJug() {
+        StringBuilder pixels = new StringBuilder(256);
+        for (int y = 0; y < 16; y++) for (int x = 0; x < 16; x++) pixels.append((x + y) % 2 == 0 ? 'A' : 'O');
+        return Pottery.jug().withPaint(FacePaint.read(pixels.toString()));
+    }
+
     private static void install(WorldServer level) {
         BlockPos platform = new BlockPos(0, 84, -19);
         level.setBlockState(platform, Blocks.STONE.getDefaultState());
-        StringBuilder pixels = new StringBuilder(256);
-        for (int y = 0; y < 16; y++) for (int x = 0; x < 16; x++) pixels.append((x + y) % 2 == 0 ? 'A' : 'O');
-        Pottery model = Pottery.jug().withPaint(FacePaint.read(pixels.toString()));
         ItemStack stack = new ItemStack(PrimalPotteryForge.POT);
-        stack.setTagInfo("pottery", ForgePotteryTags.save(model));
+        stack.setTagInfo("pottery", ForgePotteryTags.save(CHECKER));
         for (int x = -10; x < 10; x++) for (int y = 80; y < 90; y++) {
             BlockPos pos = new BlockPos(x, y, 0);
             level.setBlockState(pos, PrimalPotteryForge.POT.getDefaultState());
@@ -96,21 +102,41 @@ public final class DisplayCheck {
         long now = System.nanoTime();
         if (firstFrame == 0) {
             for (int x = -10; x < 10; x++) for (int y = 80; y < 90; y++) {
-                if (!(mc.world.getTileEntity(new BlockPos(x,y,0)) instanceof PaintedPotEntity)) return;
+                TileEntity entity = mc.world.getTileEntity(new BlockPos(x, y, 0));
+                if (!(entity instanceof PaintedPotEntity) || !((PaintedPotEntity) entity).profile().paint().equals(CHECKER.paint())) return;
+            }
+            if (FrameReport.UNCAPPED) {
+                mc.gameSettings.enableVsync = false;
+                org.lwjgl.opengl.Display.setVSyncEnabled(false);
+                mc.gameSettings.limitFramerate = (int) net.minecraft.client.settings.GameSettings.Options.FRAMERATE_LIMIT.getValueMax();
             }
             firstFrame = previousFrame = now;
             return;
         }
-        if (now - firstFrame > 5_000_000_000L) frames.add(now - previousFrame);
+        if (now - firstFrame > 5_000_000_000L) frames.sample(now - previousFrame);
         previousFrame = now;
         if (now - firstFrame < 17_000_000_000L) return;
-        Collections.sort(frames);
-        String report = String.format(Locale.ROOT, "200 checkerboard pots, %d frames, p50 %.2f ms, p95 %.2f ms (30 FPS cap)",
-                frames.size(), frames.get(frames.size() / 2) / 1e6, frames.get(frames.size() * 95 / 100) / 1e6);
+        if (FrameReport.UNCAPPED) {
+            mc.gameSettings.limitFramerate = 30;
+            mc.gameSettings.enableVsync = true;
+            org.lwjgl.opengl.Display.setVSyncEnabled(true);
+        }
+        String report = frames.summary(org.lwjgl.opengl.GL11.glGetString(org.lwjgl.opengl.GL11.GL_RENDERER));
         screenshot(mc, "pots.png");
-        Files.write(Paths.get("display-check.txt"), Collections.singletonList(report));
-        referenceStarted = now;
+        Files.write(Paths.get("display-check.txt"), Arrays.asList(report, geometryReport(mc)));
+        mc.refreshResources();
+        referenceStarted = System.nanoTime();
         showReference(mc);
+    }
+
+    private static String geometryReport(Minecraft mc) {
+        BlockPos pos = new BlockPos(0, 85, 0);
+        IBlockState state = mc.world.getBlockState(pos);
+        IBlockState extended = state.getBlock().getExtendedState(state, mc.world, pos);
+        List<BakedQuad> quads = mc.getBlockRendererDispatcher().getModelForState(state).getQuads(extended, null, 0);
+        long overlays = quads.stream().filter(q -> q.getSprite().getIconName().equals("primalpottery:block/paint_sheet")).count();
+        if (overlays == 0) throw new AssertionError("Checkerboard used fallback geometry");
+        return quads.size() * 200 + " terrain quads for 200 pots (" + overlays + " paint quads per pot)";
     }
 
     private static void showReference(Minecraft mc) {
@@ -121,6 +147,12 @@ public final class DisplayCheck {
             level.setBlockState(new BlockPos(40, 79, -2), Blocks.STONE.getDefaultState());
             level.setBlockState(new BlockPos(40, 80, 0), Blocks.STONE.getDefaultState());
             level.setBlockState(new BlockPos(40, 81, 0), PrimalPotteryForge.POT.getDefaultState());
+            BlockPos neighbor = new BlockPos(39, 81, 0);
+            level.setBlockState(neighbor.down(), Blocks.STONE.getDefaultState());
+            level.setBlockState(neighbor, PrimalPotteryForge.POT.getDefaultState());
+            ItemStack checker = new ItemStack(PrimalPotteryForge.POT);
+            checker.setTagInfo("pottery", ForgePotteryTags.save(CHECKER));
+            PrimalPotteryForge.POT.onBlockPlacedBy(level, neighbor, level.getBlockState(neighbor), null, checker);
             net.minecraft.entity.player.EntityPlayerMP player = server.getPlayerList().getPlayers().get(0);
             player.inventory.setInventorySlotContents(player.inventory.currentItem, new ItemStack(PrimalPotteryForge.POT));
             player.inventoryContainer.detectAndSendChanges();

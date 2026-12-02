@@ -29,6 +29,7 @@ public final class FacePaint {
     public static final FacePaint EMPTY = new FacePaint(blankPixels());
     private static final String FLOWER_INKS = "ipygtsl";
     private static final int[] FLOWER_RGB = {0xFFF1CA, 0xEAC89A, 0xF4C04D, 0xCA8338, 0x467D68, 0x62927A, 0x83A979};
+    public static final int INK_COUNT = COLORS + FLOWER_RGB.length;
 
     private static String blankPixels() {
         char[] pixels = new char[CELLS];

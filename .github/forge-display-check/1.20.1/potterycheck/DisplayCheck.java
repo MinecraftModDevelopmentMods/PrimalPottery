@@ -3,10 +3,7 @@ package potterycheck;
 import java.io.File;
 import java.nio.file.Files;
 import java.nio.file.Paths;
-import java.util.ArrayList;
-import java.util.Collections;
 import java.util.List;
-import java.util.Locale;
 import java.util.concurrent.CompletableFuture;
 import net.minecraft.client.renderer.block.model.BakedQuad;
 import net.minecraft.util.RandomSource;
@@ -35,7 +32,7 @@ import net.minecraftforge.fml.common.Mod;
 import net.minecraftforge.registries.ForgeRegistries;
 
 @Mod.EventBusSubscriber(modid = "primalpottery", value = Dist.CLIENT)
-// Runs only in the disposable hosted world, with Mesa software rendering.
+// Runs only in the disposable display-check world.
 public final class DisplayCheck {
     private static final Pottery CHECKER = checkerboardJug();
     private static boolean opening;
@@ -45,7 +42,7 @@ public final class DisplayCheck {
     private static long previousFrame;
     private static long referenceStarted;
     private static CompletableFuture<Void> reload;
-    private static final ArrayList<Long> frames = new ArrayList<>();
+    private static final FrameReport frames = new FrameReport();
     private static final String WORLD = "painted-pot-display";
 
     @SubscribeEvent public static void tick(TickEvent.ClientTickEvent event) {
@@ -114,18 +111,24 @@ public final class DisplayCheck {
                 Pottery pot = entity.getModelData().get(PaintedPotEntity.PROFILE);
                 if (pot == null || !pot.paint().equals(CHECKER.paint())) return;
             }
+            if (FrameReport.UNCAPPED) {
+                mc.options.enableVsync().set(false);
+                mc.options.framerateLimit().set(260);
+            }
             firstFrame = previousFrame = now;
             return;
         }
         if (now - firstFrame > 5_000_000_000L) {
             TerrainTiming.measuring = true;
-            frames.add(now - previousFrame);
+            frames.sample(now - previousFrame);
         }
         previousFrame = now;
         if (now - firstFrame < 17_000_000_000L) return;
-        Collections.sort(frames);
-        String report = String.format(Locale.ROOT, "200 checkerboard pots, %d frames, p50 %.2f ms, p95 %.2f ms (30 FPS cap)",
-                frames.size(), frames.get(frames.size() / 2) / 1e6, frames.get(frames.size() * 95 / 100) / 1e6);
+        if (FrameReport.UNCAPPED) {
+            mc.options.framerateLimit().set(30);
+            mc.options.enableVsync().set(true);
+        }
+        String report = frames.summary(org.lwjgl.opengl.GL11.glGetString(org.lwjgl.opengl.GL11.GL_RENDERER));
         screenshot(mc, "pots.png");
         Files.write(Paths.get("display-check.txt"), List.of(report, TerrainTiming.report(), geometryReport(mc)));
         verifyFullSheet(mc);
