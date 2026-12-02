@@ -4,6 +4,8 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import net.minecraft.core.Direction;
+import net.minecraft.world.phys.Vec3;
+import net.modcrafters.minecraft.primalpottery.pottery.PlatterSegments;
 import net.modcrafters.minecraft.primalpottery.pottery.FacePaint;
 import net.modcrafters.minecraft.primalpottery.pottery.Pottery;
 import net.modcrafters.minecraft.primalpottery.pottery.PotteryDisc;
@@ -16,10 +18,10 @@ public final class Mesh {
 
     public enum Texture {
         WHEEL_ATLAS,
+        CUTLERY,
         TIMBER,
         CLAY,
         FIRED_CLAY,
-        FLOWER_PAINT,
         PIGMENT,
         MOSS,
         DIRT,
@@ -64,8 +66,7 @@ public final class Mesh {
     }
 
     static Mesh placedVessel(double x, double z, Pottery pottery, double width) {
-        FacePaint bakedPaint = pottery.hasFlowerPaint() && !pottery.isPlate() ? FacePaint.FLOWER : FacePaint.EMPTY;
-        return firedVessel(x, 0, z, pottery, bakedPaint, width);
+        return firedVessel(x, 0, z, pottery, FacePaint.EMPTY, width);
     }
 
     /** Shared read-only geometry. Placed custom designs draw their paint atlas separately. */
@@ -74,10 +75,10 @@ public final class Mesh {
         Mesh mesh = firedMeshes.get(key);
         if (mesh == null) {
             mesh = new Mesh();
-            mesh.vessel(x, y, z, pottery.discs(), Texture.FIRED_CLAY);
+            mesh.vessel(x, y, z, pottery, Texture.FIRED_CLAY);
             mesh.fitSprite();
             if (!FacePaint.EMPTY.equals(bakedPaint)) {
-                FlowerPaint.apply(mesh, x, y, z, pottery);
+                PotteryPaint.apply(mesh, x, y, z, pottery);
             }
             if (width != 1) mesh.scaleWidth(x, z, width);
             firedMeshes.put(key, mesh);
@@ -87,6 +88,41 @@ public final class Mesh {
             }
         }
         return mesh;
+    }
+
+    void vessel(double x, double base, double z, Pottery pottery, Texture texture) {
+        vessel(x, base, z, pottery.discs(), texture);
+        if (!pottery.isPlatter()) return;
+        var rim = pottery.discs().getFirst();
+        double band = Math.min(rim.radius() - rim.innerRadius(), rim.radius() * 0.23);
+        Vec3 origin = new Vec3(x, base + pottery.height(), z);
+        for (int i = 0; i < PlatterSegments.COUNT; i++) {
+            double angle = PlatterSegments.boundaryAngle(i);
+            Vec3 ray = platterRay(angle);
+            Vec3 center = origin.add(ray.scale(rim.radius() - band * 0.5));
+            double width = Math.min(0.38, band * 0.22);
+            Vec3 across = new Vec3(-Math.sin(angle) * width, 0, Math.cos(angle) * width);
+            Vec3 along = ray.scale(band * 0.34);
+            Vec3 peak = center.add(0, width * 0.25, 0);
+            // Six low, closed maker's marks on the lip keep the glazed eating surface continuous.
+            Vec3[] edge = {center.subtract(along), center.add(across), center.add(along), center.subtract(across)};
+            for (int j = 0; j < edge.length; j++) {
+                rimFacet(edge[j], edge[(j + 1) % edge.length], peak, texture);
+            }
+        }
+    }
+
+    private static Vec3 platterRay(double angle) {
+        // Convert the octagon's vertex radius into the distance to its edge along this ray.
+        double facetAngle = Math.IEEEremainder(angle, Math.PI / 4);
+        double scale = Math.cos(Math.PI / 8) / Math.cos(facetAngle);
+        return new Vec3(scale * Math.cos(angle), 0, scale * Math.sin(angle));
+    }
+
+    private void rimFacet(Vec3 a, Vec3 b, Vec3 peak, Texture texture) {
+        Vec3 normal = b.subtract(a).cross(peak.subtract(a)).normalize();
+        face(a.x, a.y, a.z, b.x, b.y, b.z, peak.x, peak.y, peak.z, peak.x, peak.y, peak.z,
+                Direction.UP, normal.x, normal.y, normal.z, texture);
     }
 
     public void box(double x0, double y0, double z0, double x1, double y1, double z1, Texture texture) {
@@ -421,7 +457,9 @@ public final class Mesh {
             boolean fired = quad.texture == Texture.FIRED_CLAY;
             // Ledges borrow a wall's lighting normal, but their grain still lies flat.
             boolean flat = quad.y[0] == quad.y[1] && quad.y[0] == quad.y[2] && quad.y[0] == quad.y[3];
-            if (fired && !flat) {
+            // Near-horizontal relief continues the lip's grain. Wall projection here can reach outside the sprite.
+            boolean topProjection = flat || quad.ny > 0.9F;
+            if (fired && !topProjection) {
                 // Project onto the face tangent to keep diagonal and cardinal facets at the same pixel density.
                 double horizontal = Math.hypot(quad.nx, quad.nz);
                 double tangentX = -quad.nz / horizontal;
@@ -442,7 +480,7 @@ public final class Mesh {
             float ay = Math.abs(quad.ny);
             float az = Math.abs(quad.nz);
             for (int vertex = 0; vertex < 4; vertex++) {
-                if ((fired && flat) || (ay >= ax && ay >= az)) {
+                if ((fired && topProjection) || (ay >= ax && ay >= az)) {
                     quad.u[vertex] = tile(quad.x[vertex] - minX);
                     quad.v[vertex] = tile(quad.z[vertex] - minZ);
                 } else if (ax >= az) {

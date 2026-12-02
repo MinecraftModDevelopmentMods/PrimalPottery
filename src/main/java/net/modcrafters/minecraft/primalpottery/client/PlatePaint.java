@@ -11,7 +11,7 @@ import net.modcrafters.minecraft.primalpottery.pottery.PotteryProfile.Station;
 final class PlatePaint {
     private PlatePaint() {}
 
-    static void build(Mesh mesh, double x, double base, double z, Pottery plate, boolean atlas) {
+    private static List<Station> surface(Pottery plate) {
         var rim = plate.discs().getFirst();
         List<Station> path = new ArrayList<>();
         if (rim.innerRadius() > 0) {
@@ -22,6 +22,11 @@ final class PlatePaint {
             path.add(new Station(plate.height(), 0));
         }
         path.add(new Station(plate.height(), rim.radius()));
+        return path;
+    }
+
+    static void build(Mesh mesh, double x, double base, double z, Pottery plate, boolean atlas) {
+        List<Station> path = surface(plate);
         double[] distance = new double[path.size()];
         for (int i = 1; i < path.size(); i++) {
             Station a = path.get(i-1), b = path.get(i);
@@ -68,7 +73,7 @@ final class PlatePaint {
         float nx = (float)(-rise*Math.cos(mid)/normalLength);
         float ny = (float)(run/normalLength);
         float nz = (float)(-rise*Math.sin(mid)/normalLength);
-        Mesh.Quad q = new Mesh.Quad(nx, ny, nz, atlas ? Mesh.Texture.FLOWER_PAINT : Mesh.Texture.PIGMENT);
+        Mesh.Quad q = new Mesh.Quad(nx, ny, nz, Mesh.Texture.PIGMENT);
         q.cornerNormals = new float[12];
         if (!atlas) q.pigment = FacePaint.rgb(ink);
         for (int v = 0; v < 4; v++) {

@@ -6,6 +6,7 @@ import net.modcrafters.minecraft.primalpottery.Constants;
 import net.modcrafters.minecraft.primalpottery.PrimalPottery;
 import net.modcrafters.minecraft.primalpottery.block.ModBlockEntities;
 import net.modcrafters.minecraft.primalpottery.block.ModBlocks;
+import net.modcrafters.minecraft.primalpottery.block.PotteryBlock;
 import net.modcrafters.minecraft.primalpottery.item.ModItems;
 import net.modcrafters.minecraft.primalpottery.item.ModTab;
 import net.modcrafters.minecraft.primalpottery.particle.ClayFleck;
@@ -18,12 +19,15 @@ import net.neoforged.bus.api.IEventBus;
 import net.neoforged.fml.common.Mod;
 import net.neoforged.fml.loading.FMLEnvironment;
 import net.modcrafters.minecraft.primalpottery.network.LidPayload;
+import net.modcrafters.minecraft.primalpottery.network.IconStampPayload;
+import net.modcrafters.minecraft.primalpottery.block.PaintingTableBlock;
 import net.modcrafters.minecraft.primalpottery.network.LidSync;
 import net.modcrafters.minecraft.primalpottery.network.PlacedLidPayload;
 import net.modcrafters.minecraft.primalpottery.network.PlacedLidSync;
 import net.modcrafters.minecraft.primalpottery.network.TemplatePayload;
 import net.modcrafters.minecraft.primalpottery.network.TemplateSync;
 import net.neoforged.neoforge.common.NeoForge;
+import net.neoforged.neoforge.event.entity.player.PlayerInteractEvent;
 import net.neoforged.neoforge.network.event.RegisterPayloadHandlersEvent;
 import net.neoforged.neoforge.registries.RegisterEvent;
 
@@ -32,6 +36,13 @@ public class PrimalPotteryNeoForge {
     public PrimalPotteryNeoForge(IEventBus modBus) {
         modBus.addListener(PrimalPotteryNeoForge::registerContent);
         modBus.addListener(PrimalPotteryNeoForge::registerPayloads);
+        NeoForge.EVENT_BUS.addListener((PlayerInteractEvent.RightClickBlock event) -> {
+            var result = PotteryBlock.sneakPickupPlate(event.getEntity(), event.getLevel(), event.getHand(), event.getHitVec());
+            if (result.consumesAction()) {
+                event.setCancellationResult(result);
+                event.setCanceled(true);
+            }
+        });
         //? if >=1.21.9 {
         if (FMLEnvironment.getDist() == Dist.CLIENT) {
         //?} else
@@ -46,6 +57,8 @@ public class PrimalPotteryNeoForge {
 
     private static void registerPayloads(RegisterPayloadHandlersEvent event) {
         event.registrar(Constants.MOD_ID)
+                .playToServer(IconStampPayload.TYPE, IconStampPayload.STREAM_CODEC,
+                        (payload, context) -> context.enqueueWork(() -> PaintingTableBlock.applyStamp(context.player(), payload)))
                 .playToServer(
                         TemplatePayload.TYPE,
                         TemplatePayload.STREAM_CODEC,

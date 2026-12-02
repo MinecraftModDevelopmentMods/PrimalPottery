@@ -48,6 +48,10 @@ public final class PrimalPotteryNeoForgeClient {
     }
 
     public static void register(IEventBus modBus) {
+        //? if >=26.1 {
+        net.modcrafters.minecraft.primalpottery.client.ItemIconStamp.sender = ClientPacketDistributor::sendToServer;
+        //?} else
+        //net.modcrafters.minecraft.primalpottery.client.ItemIconStamp.sender = PacketDistributor::sendToServer;
         modBus.addListener((net.neoforged.neoforge.client.event.RegisterMenuScreensEvent event) ->
                 event.register(net.modcrafters.minecraft.primalpottery.menu.PaintingMenu.TYPE, net.modcrafters.minecraft.primalpottery.client.PaintingScreen::new));
         modBus.addListener((RegisterParticleProvidersEvent event) ->

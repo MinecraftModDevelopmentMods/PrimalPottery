@@ -1,0 +1,9 @@
+{
+  "required": true,
+  "minVersion": "0.8",
+  "package": "net.modcrafters.minecraft.primalpottery.mixin",
+  "compatibilityLevel": "JAVA_21",
+  "mixins": ["PlateMealMixin", "CutleryUseEffectsMixin"],
+  "client": ["LocalPlateMealMixin", "MinecraftUseDelayAccessor", "PlateMealHandsMixin", "CutleryArmMixin", "SpritePixelsAccessor", "IconModelAccessor"],
+  "injectors": { "defaultRequire": 1 }
+}

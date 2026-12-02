@@ -8,9 +8,17 @@ After publishing, the action commits the next development version and changelog 
 
 ## Unreleased
 
+- Craft a cutlery set with three iron nuggets above three sticks. Hold use to cut a serving into four bites, or set the utensils beside a small plate and eat with both hands empty. Right-click the utensils to take them back.
+
+- Picking up a clay block or a clay ball unlocks the pottery wheel and both blank template recipes. A stamped template unlocks the recipe to turn it back into a blank of the same size.
+- Hold fired pottery in your main hand and a flat item in your offhand to stamp its icon at the painting table. Each changed colored square uses 1 mL of matching dye. The table lists every missing color before spending paint.
+- Older flower-painted pots now store their design as individual paint squares that you can edit at the painting table.
+- Serve carrots, potatoes, and other edible crops on plates. A wide, shallow shape on the large template makes a serving platter with six wedges. Aim at a wedge to set down, eat, or take one portion. Crumbs rise from that serving while you eat.
+- Shift-right-click an empty plate with an empty hand to pick it up. If the plate holds an item, the first click takes the item. Release and click again to take the plate.
+- Hold right-click with an empty hand to eat from a plate. The food stays on the plate until you finish, and releasing early leaves it there. If you can’t eat the food, right-click picks it up. Shift-right-click takes any displayed item and leaves the plate in place, even when your hands are full. Plates need at least 80% of the small template’s radius and have no liquid capacity or lid.
 - Large displays of matching pottery render faster. Filled pots reuse their liquid surface until the level changes, and wheels reuse their wooden guides until you change the blueprint.
 - Use the new painting table while holding fired pottery. Paint one face and the pattern repeats around the vessel. Each square costs 1 mL of paint, and one matching dye refills 100 mL. You can erase squares or undo your last stroke.
-- Shape a shallow small pot to make a plate. Paint from its center to its rim and place up to four plates along the edges of a block. Right-click an open plate with a non-block item to display one, then use an empty hand to take it back.
+- Shape a shallow, wide piece on a small template to make a plate. Paint from its center to its rim and place up to four plates along the edges of a block. Right-click a plate with a non-block item to display one. An empty hand picks up displayed non-food items.
 - Shape and hollow clay directly on the template. Hover to see the ring you’re editing, adjust the height with − and +, and undo strokes before stamping the blueprint. The editor keeps clay around the hollow at narrow shoulders and shows how many mL it will hold. Drag the preview to see how four small pots or one large pot will sit on a block.
 - A small template gives you 16 × 16 × 16 units of clay. Use a clay ball on the wheel to throw a vessel that holds up to 1,000 mL. Craft a clay block with a stick for a 32 × 32 × 32 large template. A large vessel takes a clay block, holds up to 4,000 mL, and has a lid fitted to its outer rim.
 - New templates start as open-mouthed jugs. Thrown and placed pots have smoother curves, and capacity follows the hollow from floor to lip, even near the template’s size limit. Fired pots and lids have the reddish grain of a flower pot, with smoother lighting around the belly and shoulders. Dyed pottery keeps the grain in its chosen color.

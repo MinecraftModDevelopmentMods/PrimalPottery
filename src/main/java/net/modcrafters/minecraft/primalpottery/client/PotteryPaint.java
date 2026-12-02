@@ -5,8 +5,8 @@ import net.modcrafters.minecraft.primalpottery.pottery.PotteryProfile;
 import net.modcrafters.minecraft.primalpottery.pottery.FacePaint;
 
 /** Maps one square of slip decoration across the throwing rings of each exterior face. */
-final class FlowerPaint {
-    private FlowerPaint() {
+final class PotteryPaint {
+    private PotteryPaint() {
     }
 
     static void apply(Mesh vessel, double x, double base, double z, Pottery pottery) {
@@ -15,12 +15,8 @@ final class FlowerPaint {
             return;
         }
         Mesh overlay = overlay(vessel, x, base, z, pottery);
-        if (pottery.hasFlowerPaint()) {
-            vessel.add(overlay);
-        } else {
-            for (Mesh.Quad face : overlay.quads()) {
-                paintRows(vessel, face, pottery.paint());
-            }
+        for (Mesh.Quad face : overlay.quads()) {
+            paintRows(vessel, face, pottery.paint());
         }
     }
 
@@ -48,7 +44,7 @@ final class FlowerPaint {
             if (low >= high || clay.cornerNormals == null || clay.nx * (clay.x[0] - x) + clay.nz * (clay.z[0] - z) <= 0) {
                 continue;
             }
-            Mesh.Quad paint = new Mesh.Quad(clay.nx, clay.ny, clay.nz, Mesh.Texture.FLOWER_PAINT);
+            Mesh.Quad paint = new Mesh.Quad(clay.nx, clay.ny, clay.nz, Mesh.Texture.PIGMENT);
             paint.cornerNormals = new float[12];
             for (int v = 0; v < 4; v++) {
                 int foot = v == 0 || v == 3 ? 0 : 1;

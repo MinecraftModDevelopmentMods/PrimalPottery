@@ -17,7 +17,6 @@ import org.joml.Vector3f;
 public final class Sprites {
     private static final Identifier FIRED_CLAY = Ids.of("block/fired_clay");
     private static final Identifier DYED_CLAY = Ids.of("block/dyed_clay");
-    private static final Identifier FLOWER = Ids.of("block/flower_paint");
     private static final Identifier PIGMENT = Ids.of("block/paint_pigment");
 
     private Sprites() {
@@ -26,9 +25,9 @@ public final class Sprites {
     public static TextureAtlasSprite get(Mesh.Texture texture) {
         return sprite(switch (texture) {
             case WHEEL_ATLAS -> Ids.of("block/pottery_wheel");
+            case CUTLERY -> Ids.of("block/cutlery");
             case TIMBER -> Ids.of("block/oiled_timber");
             case FIRED_CLAY -> FIRED_CLAY;
-            case FLOWER_PAINT -> FLOWER;
             case PIGMENT -> PIGMENT;
             case CLAY -> Ids.of("minecraft", "block/terracotta");
             case MOSS -> Ids.of("minecraft", "block/moss_block");
@@ -179,7 +178,7 @@ public final class Sprites {
         Mesh.Texture lastTexture = null;
         TextureAtlasSprite lastSprite = null;
         for (Mesh.Quad quad : mesh.quads()) {
-            boolean paint = quad.texture == Mesh.Texture.FLOWER_PAINT || quad.texture == Mesh.Texture.PIGMENT;
+            boolean paint = quad.texture == Mesh.Texture.PIGMENT;
             TextureAtlasSprite sprite = forced;
             if (sprite == null || paint) {
                 if (lastTexture != quad.texture) {

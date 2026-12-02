@@ -34,6 +34,7 @@ import net.modcrafters.minecraft.primalpottery.pottery.Placement;
 public class PrimalPotteryFabricClient implements ClientModInitializer {
     @Override
     public void onInitializeClient() {
+        net.modcrafters.minecraft.primalpottery.client.ItemIconStamp.sender = ClientPlayNetworking::send;
         net.minecraft.client.gui.screens.MenuScreens.register(net.modcrafters.minecraft.primalpottery.menu.PaintingMenu.TYPE,
                 net.modcrafters.minecraft.primalpottery.client.PaintingScreen::new);
         ParticleProviderRegistry.getInstance().register(ClayFleck.TYPE, new ClayFleckProvider());

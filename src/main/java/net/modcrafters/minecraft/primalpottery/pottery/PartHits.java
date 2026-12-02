@@ -51,6 +51,7 @@ public final class PartHits {
     }
 
     public static int placementSlot(Pottery profile, BlockPos pos, Vec3 hit, Direction face) {
+        if (profile.isPlatter()) return 0;
         if (!profile.isPlate()) return quadrant(pos, hit, face);
         double x = hit.x - pos.getX() - 0.5, z = hit.z - pos.getZ() - 0.5;
         if (Math.abs(x) > Math.abs(z)) return x > 0 ? 5 : 7;

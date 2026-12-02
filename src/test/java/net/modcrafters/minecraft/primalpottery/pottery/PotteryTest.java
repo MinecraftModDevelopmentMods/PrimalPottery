@@ -42,6 +42,21 @@ import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 
 class PotteryTest {
+    @Test
+    void legacyFlowerLoadsAsEditablePixelsAndSavesInTheCustomFormat() {
+        var saved = Pottery.jug().save();
+        assertFalse(saved.contains("paint"));
+        saved.putString("paint", "flower");
+        var pot = Pottery.load(saved);
+        var pixels = pot.paint();
+        int petal = FacePaint.SIDE + 7;
+        assertEquals(0xFFF1CA, FacePaint.rgb(pixels.color(petal)));
+        assertEquals(pixels.pixels(), Nbt.getString(pot.save(), "paint"));
+        var edited = pot.withPaint(pixels.with(petal, FacePaint.ERASE));
+        assertEquals(pixels.color(petal + 1), edited.paint().color(petal + 1));
+        assertEquals(FacePaint.ERASE, Pottery.load(edited.save()).paint().color(petal));
+    }
+
     private static final Map<String, Integer> DYE_COLORS = Map.ofEntries(
             Map.entry("white", 0xFFFFFF),
             Map.entry("orange", 0xFF5500),
@@ -200,6 +215,33 @@ class PotteryTest {
             assertEquals(Math.round(size.maxVolume * Math.pow((inner - 1) / inner, 2)), narrower.classify().volume());
             assertEquals(size.maxVolume - 1, nearlyFull.classify().volume());
         }
+    }
+
+    @Test
+    void platesNeedEightyPercentOfTheSmallRadiusAndHaveNoCapacityOrLid() {
+        Pottery plate = new Pottery(List.of(new PotteryDisc(2, 6.4, 4), new PotteryDisc(1, 4)));
+        assertEquals(new Pottery.Info(PotteryType.PLATE, 0), plate.classify());
+        assertNull(plate.cover());
+        Pottery narrow = new Pottery(List.of(new PotteryDisc(2, 6.39, 4), new PotteryDisc(1, 4)));
+        assertFalse(narrow.isPlate());
+        assertTrue(narrow.classify().volume() > 0);
+        assertTrue(narrow.fitSavedPlate().isPlate());
+    }
+
+    @Test
+    void largeWideShallowProfilesArePlattersAndPreviouslySavedVesselsKeepTheirHollow() {
+        Pottery platter = new Pottery(Pottery.Size.LARGE, List.of(new PotteryDisc(5, 12.8, 10), new PotteryDisc(1, 10)));
+        assertEquals(new Pottery.Info(PotteryType.PLATTER, 0), platter.classify());
+        assertNull(platter.lidDisc());
+        CompoundTag tag = platter.save();
+        assertTrue(Pottery.load(tag).isPlatter());
+        tag.remove("platter");
+        Pottery legacy = Pottery.load(tag);
+        assertTrue(legacy.classify().volume() > 0);
+        assertTrue(legacy.cover() != null);
+        assertFalse(Pottery.load(legacy.withPaint(FacePaint.EMPTY.with(0, 3)).save()).isPlatter());
+        assertFalse(new Pottery(Pottery.Size.LARGE, List.of(new PotteryDisc(6, 12.79))).isPlatter());
+        assertFalse(new Pottery(Pottery.Size.LARGE, List.of(new PotteryDisc(7, 16))).isPlatter());
     }
 
     @Test
@@ -463,7 +505,7 @@ class PotteryTest {
 
     @Test
     void largeLidSpansEvenAThickRim() {
-        Pottery broad = new Pottery(Pottery.Size.LARGE, List.of(new PotteryDisc(2, 15, 5), new PotteryDisc(1, 12)));
+        Pottery broad = new Pottery(Pottery.Size.LARGE, List.of(new PotteryDisc(8, 15, 5), new PotteryDisc(1, 12)));
         assertEquals(15, broad.cover().radius());
         assertEquals(broad.cover().radius(), broad.lidDisc().radius());
     }

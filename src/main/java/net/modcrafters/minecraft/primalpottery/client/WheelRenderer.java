@@ -168,7 +168,7 @@ public final class WheelRenderer implements BlockEntityRenderer<PotteryWheelBloc
 
     static Mesh clay(Pottery pottery) {
         Mesh mesh = new Mesh();
-        mesh.vessel(16, WHEEL_TOP, 16, pottery.discs(), Mesh.Texture.CLAY);
+        mesh.vessel(16, WHEEL_TOP, 16, pottery, Mesh.Texture.CLAY);
         mesh.fitSprite();
         return mesh;
     }

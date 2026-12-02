@@ -12,6 +12,7 @@ import net.minecraft.world.item.ItemStack;
 import net.modcrafters.minecraft.primalpottery.block.ModBlocks;
 
 public final class ModItems {
+    public static final ResourceKey<Item> CUTLERY_ID = itemId("cutlery");
     public static final ResourceKey<Item> WHEEL_ID = itemId("pottery_wheel");
     public static final ResourceKey<Item> PAINTING_TABLE_ID = itemId("painting_table");
     public static final ResourceKey<Item> POTTERY_ID = itemId("pottery");
@@ -22,6 +23,7 @@ public final class ModItems {
     public static final ResourceKey<Item> LARGE_BLUEPRINT_ID = itemId("large_pottery_template");
     public static final ResourceKey<Item> LARGE_RAW_TEMPLATE_ID = itemId("large_raw_pottery_template");
 
+    public static final Item CUTLERY = new Item(properties(CUTLERY_ID).stacksTo(1));
     public static final Item WHEEL = new BlockItem(ModBlocks.WHEEL, properties(WHEEL_ID));
     public static final Item PAINTING_TABLE = new BlockItem(ModBlocks.PAINTING_TABLE, properties(PAINTING_TABLE_ID));
     public static final Item POTTERY = new PotteryItem(properties(POTTERY_ID).stacksTo(1));
@@ -40,6 +42,7 @@ public final class ModItems {
     }
 
     public static void register(BiConsumer<Identifier, Item> out) {
+        out.accept(CUTLERY_ID.identifier(), CUTLERY);
         out.accept(WHEEL_ID.identifier(), WHEEL);
         out.accept(PAINTING_TABLE_ID.identifier(), PAINTING_TABLE);
         out.accept(POTTERY_ID.identifier(), POTTERY);
@@ -51,7 +54,7 @@ public final class ModItems {
     }
 
     public static List<ItemStack> tabContents() {
-        return List.of(new ItemStack(WHEEL), new ItemStack(PAINTING_TABLE), new ItemStack(RAW_TEMPLATE), new ItemStack(LARGE_RAW_TEMPLATE));
+        return List.of(new ItemStack(WHEEL), new ItemStack(PAINTING_TABLE), new ItemStack(CUTLERY), new ItemStack(RAW_TEMPLATE), new ItemStack(LARGE_RAW_TEMPLATE));
     }
 
     public static ItemStack tabIcon() {
