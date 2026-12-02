@@ -8,6 +8,8 @@ After publishing, the action commits the next development version and changelog 
 
 ## Unreleased
 
+- Craft a cutlery set with three iron nuggets above three sticks. Hold use to cut a serving into four bites, or set the utensils beside a small plate and eat with both hands empty. Right-click the utensils to take them back.
+
 - Picking up a clay block or a clay ball unlocks the pottery wheel and both blank template recipes. A stamped template unlocks the recipe to turn it back into a blank of the same size.
 - Hold fired pottery in your main hand and a flat item in your offhand to stamp its icon at the painting table. Each changed colored square uses 1 mL of matching dye. The table lists every missing color before spending paint.
 - Older flower-painted pots now store their design as individual paint squares that you can edit at the painting table.

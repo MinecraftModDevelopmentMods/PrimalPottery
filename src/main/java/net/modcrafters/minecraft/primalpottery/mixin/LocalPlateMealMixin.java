@@ -13,6 +13,6 @@ abstract class LocalPlateMealMixin {
             target = "Lnet/minecraft/client/player/LocalPlayer;getItemInHand(Lnet/minecraft/world/InteractionHand;)Lnet/minecraft/world/item/ItemStack;"))
     private ItemStack primalpottery$startMeal(ItemStack held) {
         PlateMeal meal = ((PlateMeal.User) this).primalpottery$meal();
-        return meal != null && held.isEmpty() ? meal.serving : held;
+        return meal != null && meal.usesHandStack(held) ? meal.serving : held;
     }
 }

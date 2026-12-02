@@ -18,6 +18,7 @@ public final class Mesh {
 
     public enum Texture {
         WHEEL_ATLAS,
+        CUTLERY,
         TIMBER,
         CLAY,
         FIRED_CLAY,

@@ -15,6 +15,7 @@ import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
 import org.jspecify.annotations.Nullable;
+import net.modcrafters.minecraft.primalpottery.item.ModItems;
 
 /** The displayed stack owns the serving. Vanilla runs its use animation and effects on a working copy. */
 public final class PlateMeal {
@@ -31,8 +32,21 @@ public final class PlateMeal {
     public final InteractionHand hand;
     public final ItemStack serving;
     private ItemStack remainder;
+    private final boolean heldCutlery;
+    private final boolean tableCutlery;
 
-    private PlateMeal(PotteryBlockEntity plate, int slot, InteractionHand hand) {
+    public boolean usesCutlery() {
+        return heldCutlery || tableCutlery;
+    }
+
+    public boolean usesHandStack(ItemStack stack) {
+        return heldCutlery ? stack.is(ModItems.CUTLERY) : stack.isEmpty();
+    }
+
+    private PlateMeal(PotteryBlockEntity plate, int slot, InteractionHand hand, Player player) {
+        this.heldCutlery = player.getItemInHand(hand).is(ModItems.CUTLERY);
+        this.tableCutlery = !heldCutlery && player.getMainHandItem().isEmpty() && player.getOffhandItem().isEmpty()
+                && !plate.cutlery(slot).isEmpty();
         this.plate = plate;
         this.slot = slot;
         this.hand = hand;
@@ -53,8 +67,10 @@ public final class PlateMeal {
             return active != null && active.plate == plate && active.slot == slot;
         }
         ItemStack food = plate.displayed(slot);
-        if (!player.getItemInHand(hand).isEmpty() || !canEat(player, food)) return false;
-        PlateMeal meal = new PlateMeal(plate, slot, hand);
+        ItemStack held = player.getItemInHand(hand);
+        if ((!held.isEmpty() && !held.is(ModItems.CUTLERY)) || !canEat(player, food)) return false;
+        if (plate.diner(slot) != null) return true;
+        PlateMeal meal = new PlateMeal(plate, slot, hand, player);
         //? if >=26.1 {
         if (food.get(DataComponents.CONSUMABLE).consumeTicks() == 0) {
             if (!player.level().isClientSide()) {
@@ -69,9 +85,20 @@ public final class PlateMeal {
             player.stopUsingItem();
             return false;
         }
+        if (meal.usesCutlery()) {
+            if (player.level().isClientSide()) {
+                // A fresh press may set the utensils down. Finishing the last bite must not do that.
+                ((net.modcrafters.minecraft.primalpottery.mixin.MinecraftUseDelayAccessor)
+                        net.minecraft.client.Minecraft.getInstance()).primalpottery$setUseDelay(-1);
+            }
+            boolean left = (player.getMainArm() == net.minecraft.world.entity.HumanoidArm.LEFT) == (hand == InteractionHand.MAIN_HAND);
+            plate.setDiner(slot, new PotteryBlockEntity.Diner(player.getId(), (int) player.level().getGameTime(),
+                    player.getUseItemRemainingTicks(), meal.tableCutlery, left));
+            meal.showToObservers(player, held);
+        }
         // Newer versions already show the use item to observers in startUsingItem.
         //? if <26.1
-        //meal.showToObservers(player, meal.serving);
+        //if (!meal.usesCutlery()) meal.showToObservers(player, meal.serving);
         return true;
     }
 
@@ -86,7 +113,8 @@ public final class PlateMeal {
     }
 
     public boolean canContinue(Player player) {
-        if (!player.isAlive() || player.isShiftKeyDown() || !player.getItemInHand(hand).isEmpty()
+        if (!player.isAlive() || player.isShiftKeyDown() || !usesHandStack(player.getItemInHand(hand))
+                || tableCutlery && (!player.getOffhandItem().isEmpty() || plate.cutlery(slot).isEmpty())
                 || plate.isRemoved() || plate.getLevel() != player.level() || !canEat(player, displayed)) return false;
         ItemStack current = plate.displayed(slot);
         if (player.level().isClientSide()) {
@@ -100,7 +128,12 @@ public final class PlateMeal {
     public void emitCrumb(Player player) {
         if (!(player.level() instanceof net.minecraft.server.level.ServerLevel level)) return;
         int elapsed = player.getTicksUsingItem();
-        if (elapsed < 5 || elapsed % 5 != 0) return;
+        PotteryBlockEntity.Diner diner = usesCutlery() ? plate.diner(slot) : null;
+        if (diner != null && diner.atBeat(player.getUseItemRemainingTicks(), 0.12)) {
+            level.playSound(null, plate.getBlockPos(), net.minecraft.world.level.block.SoundType.DECORATED_POT.getHitSound(),
+                    net.minecraft.sounds.SoundSource.PLAYERS, 0.32F, 1.65F);
+        }
+        if (diner != null || elapsed < 5 || elapsed % 5 != 0) return;
         // A directed item fragment rises from the serving, visible to nearby players.
         var random = level.getRandom();
         level.sendParticles(crumb, crumbOrigin.x, crumbOrigin.y, crumbOrigin.z,
@@ -109,6 +142,25 @@ public final class PlateMeal {
 
     public void setRemainder(ItemStack result) {
         remainder = result;
+    }
+
+    public boolean chewNow(int remaining) {
+        var diner = plate.diner(slot);
+        return diner != null && diner.atBeat(remaining, PotteryBlockEntity.Diner.SWALLOW_PHASE);
+    }
+
+    public boolean canFinishOnRelease(ServerPlayer player) {
+        if (!usesCutlery() || !player.isUsingItem() || player.getUseItem() != serving) return false;
+        int remaining = player.getUseItemRemainingTicks();
+        var diner = plate.diner(slot);
+        return remaining > 0 && diner != null && diner.playerId() == player.getId()
+                && diner.reachedFinalSwallow(remaining) && canContinue(player);
+    }
+
+    public void stop(Player player) {
+        PotteryBlockEntity.Diner diner = plate.diner(slot);
+        if (usesCutlery() && !plate.isRemoved() && diner != null && diner.playerId() == player.getId()) plate.setDiner(slot, null);
+        showToObservers(player, player.getItemInHand(hand));
     }
 
     public void finish(Player player) {

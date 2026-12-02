@@ -75,10 +75,11 @@ public final class PotteryRenderer implements BlockEntityRenderer<PotteryBlockEn
         state.contents = blockEntity.contents();
         state.lids = blockEntity.lids();
         state.dyes = blockEntity.dyes();
+        state.cutlery = CutleryScene.extract(blockEntity, partialTick);
         state.displayed = null;
         for (int i = 0; i < state.slots.length; i++) {
             var stack = blockEntity.displayed(i);
-            if (stack.isEmpty() || PotteryBlockEntity.servingDish(state.slots, i) == null) continue;
+            if (stack.isEmpty() || state.cutlery.replacesFood(i) || PotteryBlockEntity.servingDish(state.slots, i) == null) continue;
             if (state.displayed == null) state.displayed = new net.minecraft.client.renderer.item.ItemStackRenderState[state.slots.length];
             var item = new net.minecraft.client.renderer.item.ItemStackRenderState();
             items.updateForTopItem(item, stack, net.minecraft.world.item.ItemDisplayContext.FIXED, blockEntity.getLevel(), null, i);
@@ -142,6 +143,15 @@ public final class PotteryRenderer implements BlockEntityRenderer<PotteryBlockEn
                     (pose, buffer) -> drawFluids(draws, buffer, pose, state.lightCoords, false)
             );
         }
+        for (var part : state.cutlery.parts) {
+            poseStack.pushPose();
+            part.position(poseStack);
+            collector.submitCustomGeometry(poseStack,
+                    net.minecraft.client.renderer.rendertype.RenderTypes.entityCutoutCull(Sprites.blocks()),
+                    (pose, buffer) -> Sprites.drawTinted(part.mesh(), buffer, pose, part.light(state.lightCoords), 0xffffff));
+            poseStack.popPose();
+        }
+        for (DiningArm arm : state.cutlery.arms) arm.draw(poseStack, collector, state.lightCoords);
         if (state.displayed != null) {
             for (int i = 0; i < state.displayed.length; i++) {
                 if (state.displayed[i] == null) continue;
@@ -168,6 +178,7 @@ public final class PotteryRenderer implements BlockEntityRenderer<PotteryBlockEn
     }
 
     public static final class State extends BlockEntityRenderState {
+        private CutleryScene cutlery;
         private List<Planting> plantings = List.of();
         private net.minecraft.client.renderer.item.ItemStackRenderState[] displayed;
         public Pottery[] slots = new Pottery[PotteryBlockEntity.SLOTS];
@@ -213,7 +224,17 @@ public final class PotteryRenderer implements BlockEntityRenderer<PotteryBlockEn
             var buffer = buffers.getBuffer(net.minecraft.client.renderer.RenderType.entityTranslucent(Sprites.blocks()));
             drawFluids(draws, buffer, poseStack.last(), light, false);
         }
+        var cutlery = CutleryScene.extract(blockEntity, partialTick);
+        for (var part : cutlery.parts) {
+            poseStack.pushPose();
+            part.position(poseStack);
+            Sprites.drawTinted(part.mesh(), buffers.getBuffer(net.minecraft.client.renderer.RenderType.entityCutout(Sprites.blocks())),
+                    poseStack.last(), part.light(light), 0xffffff);
+            poseStack.popPose();
+        }
+        for (DiningArm arm : cutlery.arms) arm.draw(poseStack, buffers, light);
         for (int i = 0; i < slots.length; i++) {
+            if (cutlery.replacesFood(i)) continue;
             var stack = blockEntity.displayed(i);
             var dish = PotteryBlockEntity.servingDish(slots, i);
             if (stack.isEmpty() || dish == null) continue;
@@ -243,12 +264,18 @@ public final class PotteryRenderer implements BlockEntityRenderer<PotteryBlockEn
     }
     *///?}
 
-    private static void positionDisplay(PoseStack pose, int slot, Pottery pottery) {
-        var center = PotteryBlockEntity.servingPosition(pottery, slot);
-        float width = pottery.isPlatter() ? (float) (pottery.widestRadius() * 0.46)
+    static final double SERVING_CLEARANCE = 0.06;
+
+    static float displayWidth(int slot, Pottery pottery) {
+        return pottery.isPlatter() ? (float) (pottery.widestRadius() * 0.46)
                 : (float) (pottery.discs().getFirst().radius() * 1.4
                 * (slot >= PotteryBlockEntity.CORNERS ? PotteryBlockEntity.PLATE_SCALE : 1));
-        pose.translate(center.x * 32, center.y * 32 + 0.06 + width / 32, center.z * 32);
+    }
+
+    private static void positionDisplay(PoseStack pose, int slot, Pottery pottery) {
+        var center = PotteryBlockEntity.servingPosition(pottery, slot);
+        float width = displayWidth(slot, pottery);
+        pose.translate(center.x * 32, center.y * 32 + SERVING_CLEARANCE + width / 32, center.z * 32);
         //? if >=26.1 {
         pose.rotateDegrees(com.mojang.math.Axis.XP, -90);
         //?} else

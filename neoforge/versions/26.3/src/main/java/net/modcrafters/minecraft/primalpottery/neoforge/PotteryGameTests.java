@@ -328,6 +328,10 @@ public final class PotteryGameTests {
                 new ItemStack(Items.STICK), ItemStack.EMPTY, new ItemStack(Items.STICK)));
         helper.assertTrue(recipes.getRecipeFor(RecipeType.CRAFTING, table, helper.getLevel()).orElseThrow()
                 .value().assemble(table).is(ModItems.PAINTING_TABLE), "survival painting table recipe");
+        CraftingInput cutlery = CraftingInput.of(3, 2, List.of(new ItemStack(Items.IRON_NUGGET), new ItemStack(Items.IRON_NUGGET),
+                new ItemStack(Items.IRON_NUGGET), new ItemStack(Items.STICK), new ItemStack(Items.STICK), new ItemStack(Items.STICK)));
+        helper.assertTrue(recipes.getRecipeFor(RecipeType.CRAFTING, cutlery, helper.getLevel()).orElseThrow()
+                .value().assemble(cutlery).is(ModItems.CUTLERY), "cutlery recipe");
         CraftingInput input = CraftingInput.of(1, 1, List.of(blueprint));
         var recipe = recipes.getRecipeFor(RecipeType.CRAFTING, input, helper.getLevel());
         helper.assertTrue(recipe.isPresent(), "no reset recipe matched the saved blueprint");
@@ -928,25 +932,58 @@ public final class PotteryGameTests {
                 && ItemStack.isSameItemSameComponents(named, pots.displayed(5)), "releasing early lost the apple");
         helper.assertValueEqual(player.getFoodData().getFoodLevel(), 10, "hunger after releasing early");
 
+        var cutlery = new ItemStack(ModItems.CUTLERY);
+        cutlery.set(DataComponents.CUSTOM_NAME, Component.literal("Silver service"));
+        holdStack(player, cutlery.copy());
+        useItemOn(helper, player, pos, slotPoint(pos, 5), Direction.UP);
+        helper.assertTrue(player.isUsingItem() && pots.diner(5) != null && !pots.diner(5).fromTable(),
+                "held cutlery did not start a meal");
+        helper.assertTrue(player.getUseItemRemainingTicks() == 96 && pots.diner(5).duration() == 96,
+                "held cutlery must allow four 24-tick bites");
+        player.releaseUsingItem();
+        helper.assertTrue(ItemStack.matches(cutlery, player.getMainHandItem()) && pots.displayed(5).is(Items.APPLE)
+                && pots.diner(5) == null, "interrupted meal lost its utensils or food");
+        var setting = PotteryBlockEntity.setting(5);
+        useItemOn(helper, player, pos, setting.fork().getCenter().add(Vec3.atLowerCornerOf(pos)), Direction.UP);
+        helper.assertTrue(player.getMainHandItem().isEmpty() && ItemStack.matches(cutlery, pots.cutlery(5)), "placing utensils");
+        var savedSetting = pots.getUpdateTag(helper.getLevel().registryAccess());
+        loaded.loadCustomOnly(TagValueInput.create(ProblemReporter.DISCARDING, helper.getLevel().registryAccess(), savedSetting));
+        helper.assertTrue(ItemStack.matches(cutlery, loaded.cutlery(5)) && loaded.displayed(5).is(Items.APPLE),
+                "setting reload lost the named cutlery or serving");
+        player.setItemInHand(InteractionHand.OFF_HAND, new ItemStack(Items.SHIELD));
+        useItemOn(helper, player, pos, slotPoint(pos, 5), Direction.UP);
+        helper.assertTrue(player.isUsingItem() && pots.diner(5) == null, "borrowed utensils with an occupied offhand");
+        player.releaseUsingItem();
+        player.setItemInHand(InteractionHand.OFF_HAND, ItemStack.EMPTY);
+
+
         useItemOn(helper, player, pos, slotPoint(pos, 5), Direction.UP);
         pots.setDisplayed(5, new ItemStack(Items.MUSHROOM_STEW));
         server.doTick();
         helper.assertFalse(player.isUsingItem(), "continued eating after the serving was replaced");
         useItemOn(helper, player, pos, slotPoint(pos, 5), Direction.UP);
-        int duration = pots.displayed(5).getUseDuration(player);
+        int duration = PotteryBlockEntity.Diner.mealDuration(pots.displayed(5).getUseDuration(player));
         helper.assertTrue(player.isUsingItem() && player.getUseItemRemainingTicks() == duration, "stew use duration");
-        helper.setBlock(floor.north(), Blocks.STONE);
-        player.setPos(Vec3.atBottomCenterOf(helper.absolutePos(floor.north().above())));
-        player.setDeltaMovement(Vec3.ZERO);
-        player.lookAt(net.minecraft.commands.arguments.EntityAnchorArgument.Anchor.EYES, helper.absoluteVec(slotPoint(pos, 5)));
-        for (int tick = 1; tick < duration; tick++) {
-            server.doTick();
-            helper.assertTrue(player.isUsingItem(), "stopped eating stew on tick " + tick);
-        }
-        helper.assertTrue(pots.displayed(5).is(Items.MUSHROOM_STEW) && player.getMainHandItem().isEmpty(), "stew disappeared early");
-        server.doTick();
+        helper.assertTrue(pots.diner(5) != null && pots.diner(5).fromTable(), "empty-handed diner did not use table cutlery");
+        standFacingServing(helper, player, floor.north(), slotPoint(pos, 5));
+        // Release one tick before the last swallow, then retry and release on the swallow itself.
+        for (int tick = 0; tick < 90; tick++) server.doTick();
+        player.releaseUsingItem();
+        helper.assertTrue(pots.displayed(5).is(Items.MUSHROOM_STEW) && pots.diner(5) == null
+                && player.getFoodData().getFoodLevel() == 10, "release before the last swallow changed the serving or hunger");
+        useItemOn(helper, player, pos, slotPoint(pos, 5), Direction.UP);
+        standFacingServing(helper, player, floor.north(), slotPoint(pos, 5));
+        for (int tick = 0; tick < 91; tick++) server.doTick();
+        helper.assertTrue(player.isUsingItem() && player.getUseItemRemainingTicks() == duration - 91,
+                "expected to release during the last spoonful");
+        player.releaseUsingItem();
+        player.releaseUsingItem();
         helper.assertValueEqual(player.getFoodData().getFoodLevel(), 16, "hunger after finishing plated stew");
-        helper.assertTrue(pots.displayed(5).is(Items.BOWL) && player.getMainHandItem().isEmpty(), "missing empty stew bowl on plate");
+        helper.assertTrue(pots.displayed(5).is(Items.BOWL) && pots.displayed(5).getCount() == 1
+                && player.getMainHandItem().isEmpty() && pots.diner(5) == null, "last spoonful did not leave one bowl");
+        useItemOn(helper, player, pos, setting.knifeAndSpoon().getCenter().add(Vec3.atLowerCornerOf(pos)), Direction.UP);
+        helper.assertTrue(pots.cutlery(5).isEmpty() && ItemStack.matches(cutlery, player.getMainHandItem())
+                && pots.displayed(5).is(Items.BOWL), "retrieving utensils disturbed the plate");
         holdStack(player, new ItemStack(Items.OAK_PLANKS));
         int bowls = player.getInventory().countItem(Items.BOWL);
         player.setShiftKeyDown(true);
@@ -988,6 +1025,29 @@ public final class PotteryGameTests {
         helper.assertTrue(pots.get(0).isPlatter() && pots.hasLargePot(), "large template did not place a single platter");
         helper.assertValueEqual(pots.getBlockState().getCollisionShape(helper.getLevel(), helper.absolutePos(pos)).bounds(),
                 PotteryBlockEntity.footprint(0, platter), "platter collision");
+        holdStack(player, new ItemStack(ModItems.CUTLERY));
+        useItemOn(helper, player, pos, PotteryBlockEntity.servingPosition(platter, 0).add(Vec3.atLowerCornerOf(pos)), Direction.UP);
+        helper.assertTrue(player.getMainHandItem().is(ModItems.CUTLERY) && pots.cutlery(0).isEmpty()
+                && pots.displayed(0).isEmpty(), "a platter accepted a place setting");
+        player.setItemInHand(InteractionHand.MAIN_HAND, ItemStack.EMPTY);
+        player.setItemInHand(InteractionHand.OFF_HAND, new ItemStack(ModItems.CUTLERY));
+        player.getFoodData().setFoodLevel(7);
+        Vec3 firstServing = PotteryBlockEntity.servingPosition(platter, 0).add(Vec3.atLowerCornerOf(pos));
+        pots.setDisplayed(0, new ItemStack(Items.COOKED_BEEF));
+        useItemOn(helper, player, pos, firstServing, Direction.UP);
+        standFacingServing(helper, player, floor.north(), firstServing);
+        helper.assertTrue(pots.diner(0) != null && !pots.diner(0).fromTable()
+                && player.getUsedItemHand() == InteractionHand.OFF_HAND, "offhand cutlery did not start a platter meal");
+        int steakTicks = pots.diner(0).duration();
+        for (int tick = 1; tick < steakTicks; tick++) {
+            player.doTick();
+            helper.assertTrue(player.isUsingItem() && pots.displayed(0).is(Items.COOKED_BEEF)
+                    && player.getFoodData().getFoodLevel() == 7, "platter meal finished on tick " + tick);
+        }
+        player.doTick();
+        helper.assertTrue(pots.displayed(0).isEmpty() && player.getOffhandItem().is(ModItems.CUTLERY)
+                && player.getFoodData().getFoodLevel() == 15, "platter meal consumed the utensils or failed to feed the player");
+        player.setItemInHand(InteractionHand.OFF_HAND, ItemStack.EMPTY);
         List<Item> foods = List.of(Items.CARROT, Items.POTATO, Items.BREAD, Items.MUSHROOM_STEW, Items.APPLE, Items.COOKIE);
         Vec3[] spots = new Vec3[foods.size()];
         for (int i = 0; i < spots.length; i++) {

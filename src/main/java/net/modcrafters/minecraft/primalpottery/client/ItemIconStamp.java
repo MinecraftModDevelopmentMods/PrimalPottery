@@ -34,7 +34,7 @@ public final class ItemIconStamp {
         sender.accept(new IconStampPayload(pos, BuiltInRegistries.ITEM.getId(icon.getItem()), pattern));
     }
 
-    private static boolean readLayers(Minecraft client, Player player, ItemStack icon, int[] pixels) {
+    static boolean readLayers(Minecraft client, Player player, ItemStack icon, int[] pixels) {
         //? if >=26.1 {
         List<ItemStackRenderState.LayerRenderState> layers = new ArrayList<>();
         var state = new ItemStackRenderState() {

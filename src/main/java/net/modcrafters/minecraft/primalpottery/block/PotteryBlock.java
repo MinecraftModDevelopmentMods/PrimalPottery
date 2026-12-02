@@ -33,6 +33,7 @@ import net.minecraft.world.phys.shapes.Shapes;
 import net.minecraft.world.phys.shapes.VoxelShape;
 import net.modcrafters.minecraft.primalpottery.client.PotteryScreen;
 import net.modcrafters.minecraft.primalpottery.item.PotteryItem;
+import net.modcrafters.minecraft.primalpottery.item.ModItems;
 import net.modcrafters.minecraft.primalpottery.mixin.MinecraftUseDelayAccessor;
 import net.modcrafters.minecraft.primalpottery.pottery.PartHits;
 import net.modcrafters.minecraft.primalpottery.pottery.Placement;
@@ -59,6 +60,16 @@ public class PotteryBlock extends Block implements EntityBlock {
     @Override
     protected VoxelShape getShape(BlockState state, BlockGetter level, BlockPos pos, CollisionContext context) {
         VoxelShape pots = occupied(level, pos);
+        if (level.getBlockEntity(pos) instanceof PotteryBlockEntity pottery && !pottery.hasLargePot()) {
+            boolean settingTable = context instanceof EntityCollisionContext entity && entity.getEntity() instanceof Player p
+                    && (p.getMainHandItem().is(ModItems.CUTLERY) || p.getOffhandItem().is(ModItems.CUTLERY));
+            for (int slot = PotteryBlockEntity.CORNERS; slot < PotteryBlockEntity.SLOTS; slot++) {
+                if (pottery.get(slot) != null && (settingTable || !pottery.cutlery(slot).isEmpty())) {
+                    var setting = PotteryBlockEntity.setting(slot);
+                    pots = Shapes.or(pots, Shapes.create(setting.fork()), Shapes.create(setting.knifeAndSpoon()));
+                }
+            }
+        }
         // A held pot can target the floor of an empty slot, even on a floating pottery block.
         if (context instanceof EntityCollisionContext entity && entity.getEntity() instanceof Player player
                 && (Placement.holding(player.getMainHandItem())
@@ -92,6 +103,14 @@ public class PotteryBlock extends Block implements EntityBlock {
         BlockState state = level.getBlockState(pos);
         BlockHitResult hit = focusedHit(level, pos, player);
         if (hit == null) {
+            return true;
+        }
+        int setting = pottery.hitSetting(hit);
+        if (setting >= 0 && !pottery.cutlery(setting).isEmpty()) {
+            if (!level.isClientSide()) {
+                if (!player.hasInfiniteMaterials()) popResource(level, pos, pottery.cutlery(setting));
+                pottery.setCutlery(setting, ItemStack.EMPTY);
+            }
             return true;
         }
         int part = pottery.hitSlot(hit);
@@ -128,6 +147,8 @@ public class PotteryBlock extends Block implements EntityBlock {
         if (hit == null || !(level.getBlockEntity(pos) instanceof PotteryBlockEntity pots)) {
             return ItemStack.EMPTY;
         }
+        int setting = pots.hitSetting(hit);
+        if (setting >= 0 && !pots.cutlery(setting).isEmpty()) return pots.cutlery(setting).copy();
         int part = pots.hitSlot(hit);
         Pottery profile = pots.get(part);
         return profile == null ? ItemStack.EMPTY
@@ -203,6 +224,7 @@ public class PotteryBlock extends Block implements EntityBlock {
     public static InteractionResult sneakPickupPlate(Player player, Level level, InteractionHand hand, BlockHitResult hit) {
         if (player.isShiftKeyDown() && !player.isSpectator()
                 && level.getBlockEntity(hit.getBlockPos()) instanceof PotteryBlockEntity pottery) {
+            if (pottery.hitSetting(hit) >= 0) return InteractionResult.PASS;
             int part = pottery.hitSlot(hit);
             Pottery pot = pottery.get(part);
             if (pot != null && pot.isPlate()) {
@@ -232,6 +254,15 @@ public class PotteryBlock extends Block implements EntityBlock {
         return InteractionResult.SUCCESS;
     }
 
+    private static InteractionResult placeCutlery(PotteryBlockEntity pottery, int slot, Player player, InteractionHand hand) {
+        if (slot < PotteryBlockEntity.CORNERS || !pottery.cutlery(slot).isEmpty()) return InteractionResult.CONSUME;
+        if (!player.level().isClientSide()) {
+            ItemStack held = player.getItemInHand(hand);
+            pottery.setCutlery(slot, player.hasInfiniteMaterials() ? held.copyWithCount(1) : held.split(1));
+        }
+        return InteractionResult.SUCCESS;
+    }
+
     private static void stowPlateItem(Player player, ItemStack shown) {
         Inventory inventory = player.getInventory();
         if (player.getMainHandItem().isEmpty() && inventory.getSlotWithRemainingSpace(shown) < 0) {
@@ -257,6 +288,19 @@ public class PotteryBlock extends Block implements EntityBlock {
         if (!(level.getBlockEntity(pos) instanceof PotteryBlockEntity pottery)) {
             return InteractionResult.PASS;
         }
+        int setting = pottery.hitSetting(hit);
+        InteractionHand toolHand = player.getMainHandItem().is(ModItems.CUTLERY) ? InteractionHand.MAIN_HAND
+                : player.getOffhandItem().is(ModItems.CUTLERY) ? InteractionHand.OFF_HAND : null;
+        if (setting >= 0) {
+            if (toolHand != null) return placeCutlery(pottery, setting, player, toolHand);
+            if (!pottery.cutlery(setting).isEmpty() && player.getItemInHand(hand).isEmpty()) {
+                if (!level.isClientSide()) {
+                    player.setItemInHand(hand, pottery.cutlery(setting));
+                    pottery.setCutlery(setting, ItemStack.EMPTY);
+                }
+                return InteractionResult.SUCCESS;
+            }
+        }
         int part = pottery.hitSlot(hit);
         Pottery pot = pottery.get(part);
         if (pot != null && pot.isPlate()) {
@@ -267,6 +311,16 @@ public class PotteryBlock extends Block implements EntityBlock {
                 InteractionResult pickup = sneakPickupPlate(player, hand, pottery, part, pot, serving);
                 if (pickup.consumesAction() || stack.isEmpty()) return pickup;
             } else {
+                if (toolHand != null && (!shown.isEmpty() || player.getItemInHand(hand).is(ModItems.CUTLERY)
+                        || player.getMainHandItem().isEmpty())) {
+                    if (!shown.isEmpty() && PlateMeal.tryStart(player, toolHand, pottery, serving)) return InteractionResult.CONSUME;
+                    if (shown.isEmpty() && !pot.isPlatter()) return placeCutlery(pottery, part, player, toolHand);
+                    if (!shown.isEmpty() && !level.isClientSide()) {
+                        pottery.setDisplayed(serving, ItemStack.EMPTY);
+                        stowPlateItem(player, shown);
+                    }
+                    return InteractionResult.CONSUME;
+                }
                 if (!shown.isEmpty() && stack.isEmpty() && player.getItemInHand(hand).isEmpty()) {
                     if (PlateMeal.tryStart(player, hand, pottery, serving)) return InteractionResult.CONSUME;
                     if (!level.isClientSide()) {

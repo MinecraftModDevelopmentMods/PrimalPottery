@@ -37,7 +37,96 @@ public class PotteryBlockEntity extends BlockEntity {
     private final Planter[] planters = new Planter[SLOTS];
     private final boolean[] lids = new boolean[SLOTS];
     private final net.minecraft.core.NonNullList<ItemStack> displayed =
-            net.minecraft.core.NonNullList.withSize(SLOTS, ItemStack.EMPTY);
+            net.minecraft.core.NonNullList.withSize(SLOTS * 2, ItemStack.EMPTY);
+    // The first eight inventory indices are the historic serving slots. Their partners hold utensils.
+    private final Diner[] diners = new Diner[SLOTS];
+
+    public record Diner(int playerId, int startTick, int duration, boolean fromTable, boolean left) {
+        public static final int BITES = 4;
+        public static final double SWALLOW_PHASE = 0.79;
+        private static final int TICKS_PER_BITE = 24;
+
+        public static int mealDuration(int foodTicks) {
+            return Math.max(foodTicks, BITES * TICKS_PER_BITE);
+        }
+
+        public double cycle(double elapsed) {
+            return Math.clamp(elapsed / Math.max(1, duration), 0, Math.nextDown(1.0)) * BITES;
+        }
+
+        public double cycleAt(long gameTime, float partialTick) {
+            return cycle((int) gameTime - startTick + partialTick);
+        }
+
+        boolean atBeat(int remaining, double fraction) {
+            int elapsed = duration - remaining;
+            int bite = (int) cycle(elapsed);
+            return elapsed == beatTick(bite, fraction);
+        }
+
+        boolean reachedFinalSwallow(int remaining) {
+            return duration - remaining >= beatTick(BITES - 1, SWALLOW_PHASE);
+        }
+
+        private int beatTick(int bite, double fraction) {
+            return (int) Math.ceil((bite + fraction) * duration / BITES);
+        }
+    }
+
+    public @Nullable Diner diner(int slot) {
+        Diner diner = diners[slot];
+        if (diner == null || level == null) return null;
+        return (int) level.getGameTime() - diner.startTick() <= diner.duration() + 2 ? diner : null;
+    }
+
+    void setDiner(int slot, @Nullable Diner diner) {
+        diners[slot] = diner;
+        sync();
+    }
+
+    public ItemStack cutlery(int slot) {
+        return displayed.get(SLOTS + slot);
+    }
+
+    void setCutlery(int slot, ItemStack stack) {
+        displayed.set(SLOTS + slot, stack);
+        sync();
+    }
+
+    public record PlaceSetting(Vec3 outward, AABB fork, AABB knifeAndSpoon) {
+        private static PlaceSetting atEdge(int dx, int dz) {
+            Vec3 outward = new Vec3(dx, 0, dz);
+            Vec3 right = new Vec3(dz, 0, -dx);
+            // Leave room at the corners for both settings when adjacent edges have plates.
+            Vec3 center = new Vec3(0.5, 0.02, 0.5).add(outward.scale(0.3825));
+            return new PlaceSetting(outward,
+                    strip(center.add(right.scale(-0.205)), outward, 0.028),
+                    strip(center.add(right.scale(0.217)), outward, 0.047));
+        }
+
+        private static AABB strip(Vec3 center, Vec3 outward, double halfWidth) {
+            double x = outward.x == 0 ? halfWidth : 0.1125;
+            double z = outward.z == 0 ? halfWidth : 0.1125;
+            return new AABB(center.x - x, 0, center.z - z, center.x + x, 0.04, center.z + z);
+        }
+    }
+
+    private static final List<PlaceSetting> SETTINGS = List.of(PlaceSetting.atEdge(0, -1), PlaceSetting.atEdge(1, 0),
+            PlaceSetting.atEdge(0, 1), PlaceSetting.atEdge(-1, 0));
+
+    public static PlaceSetting setting(int slot) {
+        return SETTINGS.get(slot - CORNERS);
+    }
+
+    public int hitSetting(BlockHitResult hit) {
+        Vec3 local = hit.getLocation().subtract(Vec3.atLowerCornerOf(worldPosition));
+        for (int i = CORNERS; i < SLOTS; i++) {
+            if (slots[i] == null) continue;
+            PlaceSetting setting = setting(i);
+            if (setting.fork().inflate(1.0e-6).contains(local) || setting.knifeAndSpoon().inflate(1.0e-6).contains(local)) return i;
+        }
+        return -1;
+    }
     private final String[] dyes = new String[SLOTS];
 
     public PotteryBlockEntity(BlockPos pos, BlockState state) {
@@ -291,10 +380,11 @@ public class PotteryBlockEntity extends BlockEntity {
     //?}
 
     void dropDisplayedItems() {
-        for (int i = 0; i < SLOTS; i++) dropDisplayed(i);
+        for (int i = 0; i < displayed.size(); i++) dropDisplayed(i);
     }
 
     private void dropServings(int dish) {
+        dropDisplayed(SLOTS + dish);
         if (slots[dish].isPlatter()) {
             for (int i = 0; i < PlatterSegments.COUNT; i++) dropDisplayed(i);
         } else {
@@ -436,6 +526,10 @@ public class PotteryBlockEntity extends BlockEntity {
                 continue;
             }
             CompoundTag entry = Nbt.compoundAt(list, index);
+            if (level != null && level.isClientSide()) {
+                diners[index] = entry.contains("diner") ? new Diner(Nbt.getInt(entry, "diner"), Nbt.getInt(entry, "start"),
+                        Nbt.getInt(entry, "duration"), Nbt.getBoolean(entry, "from_table"), Nbt.getBoolean(entry, "left")) : null;
+            }
             CompoundTag pottery = Nbt.compound(entry, "pottery");
             if (!pottery.isEmpty()) {
                 this.slots[index] = Pottery.load(pottery);
@@ -499,6 +593,18 @@ public class PotteryBlockEntity extends BlockEntity {
 
     @Override
     public CompoundTag getUpdateTag(net.minecraft.core.HolderLookup.Provider registries) {
-        return this.saveCustomOnly(registries);
+        CompoundTag tag = this.saveCustomOnly(registries);
+        ListTag entries = Nbt.list(Nbt.compound(tag, "pottery"), "slots");
+        for (int i = 0; i < entries.size(); i++) {
+            Diner diner = diner(i);
+            if (diner == null) continue;
+            CompoundTag entry = Nbt.compoundAt(entries, i);
+            entry.putInt("diner", diner.playerId());
+            entry.putInt("start", diner.startTick());
+            entry.putInt("duration", diner.duration());
+            entry.putBoolean("from_table", diner.fromTable());
+            entry.putBoolean("left", diner.left());
+        }
+        return tag;
     }
 }

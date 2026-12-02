@@ -25,6 +25,7 @@ public final class Sprites {
     public static TextureAtlasSprite get(Mesh.Texture texture) {
         return sprite(switch (texture) {
             case WHEEL_ATLAS -> Ids.of("block/pottery_wheel");
+            case CUTLERY -> Ids.of("block/cutlery");
             case TIMBER -> Ids.of("block/oiled_timber");
             case FIRED_CLAY -> FIRED_CLAY;
             case PIGMENT -> PIGMENT;

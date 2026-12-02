@@ -29,6 +29,7 @@ abstract class PlateMealHandsMixin {
     @Unique
     private static ItemStack primalpottery$visual(ItemStack held, InteractionHand hand) {
         PlateMeal meal = ((PlateMeal.User) Minecraft.getInstance().player).primalpottery$meal();
-        return meal != null && meal.hand == hand && held.isEmpty() ? meal.serving : held;
+        if (meal == null || meal.hand != hand || !meal.usesHandStack(held)) return held;
+        return meal.usesCutlery() ? ItemStack.EMPTY : meal.serving;
     }
 }
