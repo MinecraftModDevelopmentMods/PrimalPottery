@@ -8,6 +8,7 @@ After publishing, the action commits the next development version and changelog 
 
 ## Unreleased
 
+- Picking up a clay block or a clay ball unlocks the pottery wheel and both blank template recipes. A stamped template unlocks the recipe to turn it back into a blank of the same size.
 - Hold fired pottery in your main hand and a flat item in your offhand to stamp its icon at the painting table. Each changed colored square uses 1 mL of matching dye. The table lists every missing color before spending paint.
 - Older flower-painted pots now store their design as individual paint squares that you can edit at the painting table.
 - Serve carrots, potatoes, and other edible crops on plates. A wide, shallow shape on the large template makes a serving platter with six wedges. Aim at a wedge to set down, eat, or take one portion. Crumbs rise from that serving while you eat.

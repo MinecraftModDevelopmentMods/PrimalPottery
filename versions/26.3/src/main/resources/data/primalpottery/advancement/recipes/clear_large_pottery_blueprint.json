@@ -1,0 +1,20 @@
+{
+  "parent": "minecraft:recipes/root",
+  "criteria": {
+    "has_template": {
+      "trigger": "minecraft:inventory_changed",
+      "conditions": {
+        "items": [
+          {
+            "items": "primalpottery:large_pottery_template"
+          }
+        ]
+      }
+    }
+  },
+  "rewards": {
+    "recipes": [
+      "primalpottery:clear_large_pottery_blueprint"
+    ]
+  }
+}
