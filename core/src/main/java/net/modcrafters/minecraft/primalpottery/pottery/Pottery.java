@@ -2,9 +2,9 @@ package net.modcrafters.minecraft.primalpottery.pottery;
 
 import java.util.ArrayList;
 import java.util.List;
-import net.minecraft.nbt.CompoundTag;
-import net.minecraft.nbt.ListTag;
-import org.jspecify.annotations.Nullable;
+import java.util.Arrays;
+import java.util.Collections;
+import java.util.stream.Collectors;
 
 public final class Pottery {
     public static final int TEMPLATE_WALL = 2;
@@ -29,7 +29,7 @@ public final class Pottery {
             if (hollow >= largestHollow - 8 * Math.ulp(largestHollow)) {
                 return this.maxVolume;
             }
-            return (int) Math.clamp(Math.round(this.maxVolume * hollow / largestHollow), 1, this.maxVolume - 1);
+            return (int) Math.max(1, Math.min(Math.round(this.maxVolume * hollow / largestHollow), this.maxVolume - 1));
         }
 
         public int radius() {
@@ -62,7 +62,7 @@ public final class Pottery {
 
     public Pottery(Size size, List<PotteryDisc> discs, FacePaint paint, boolean allowPlatter) {
         this.size = size;
-        this.discs = List.copyOf(discs);
+        this.discs = Collections.unmodifiableList(new ArrayList<>(discs));
         this.paint = paint;
         this.height = this.discs.stream().mapToDouble(PotteryDisc::height).sum();
         this.widestRadius = this.discs.stream().mapToDouble(PotteryDisc::radius).max().orElse(0);
@@ -151,7 +151,7 @@ public final class Pottery {
         for (PotteryDisc disc : discs) {
             if (disc.radius() - disc.innerRadius() < 0.5) return false;
         }
-        return discs.getLast().innerRadius() == 0;
+        return discs.get(discs.size() - 1).innerRadius() == 0;
     }
 
     /** Edge slots identify plates in saves from before the minimum radius. */
@@ -159,7 +159,7 @@ public final class Pottery {
         if (size != Size.SMALL || !hasPlateShape() || widestRadius() >= MIN_PLATE_RADIUS) return this;
         double width = widestRadius();
         return new Pottery(size, discs.stream().map(d -> new PotteryDisc(d.height(),
-                d.radius() / width * MIN_PLATE_RADIUS, d.innerRadius() / width * MIN_PLATE_RADIUS)).toList(), paint);
+                d.radius() / width * MIN_PLATE_RADIUS, d.innerRadius() / width * MIN_PLATE_RADIUS)).collect(Collectors.toList()), paint);
     }
 
     public int paintColumns() {
@@ -218,11 +218,38 @@ public final class Pottery {
      * Where a lid is drawn. {@code top} is the pot's top, {@code layer} is the top disc's height,
      * and {@code radius} is the fitted plate radius. The lid is not stored on the profile.
      */
-    public record Cover(double top, double layer, double radius) {
+    public static final class Cover {
+        private final double top;
+        private final double layer;
+        private final double radius;
+
+        public Cover(double top, double layer, double radius) {
+            this.top = top;
+            this.layer = layer;
+            this.radius = radius;
+        }
+
+        public double top() { return top; }
+
+        public double layer() { return layer; }
+
+        public double radius() { return radius; }
+
+        @Override
+        public boolean equals(Object obj) {
+            if (!(obj instanceof Cover)) return false;
+            Cover other = (Cover) obj;
+            return Double.compare(top, other.top) == 0
+                    && Double.compare(layer, other.layer) == 0
+                    && Double.compare(radius, other.radius) == 0;
+        }
+
+        @Override
+        public int hashCode() { return java.util.Objects.hash(top, layer, radius); }
     }
 
     /** The rim a lid can cover, or null when the profile has no open mouth. */
-    public @Nullable Cover cover() {
+    public Cover cover() {
         if (isPlate()) return null;
         int rim = this.rimIndex();
         if (rim < 0) {
@@ -240,7 +267,7 @@ public final class Pottery {
     /**
      * The lid plate: one pixel thick, and fitted to the rim. Null when {@link #cover()} is null.
      */
-    public @Nullable PotteryDisc lidDisc() {
+    public PotteryDisc lidDisc() {
         Cover cover = this.cover();
         if (cover == null) {
             return null;
@@ -281,55 +308,6 @@ public final class Pottery {
         return PotteryType.JAR;
     }
 
-    public CompoundTag save() {
-        CompoundTag tag = new CompoundTag();
-        ListTag list = new ListTag();
-        for (PotteryDisc disc : this.discs) {
-            CompoundTag discTag = new CompoundTag();
-            discTag.putDouble("height", disc.height());
-            discTag.putDouble("radius", disc.radius());
-            discTag.putDouble("inner", disc.innerRadius());
-            list.add(discTag);
-        }
-        tag.put("discs", list);
-        if (!FacePaint.EMPTY.equals(this.paint)) {
-            tag.putString("paint", this.paint.pixels());
-        }
-        if (this.size == Size.LARGE) {
-            tag.putBoolean("large", true);
-            if (isPlatter()) tag.putBoolean("platter", true);
-        }
-        return tag;
-    }
-
-    public static Pottery load(CompoundTag tag) {
-        Pottery loaded = readProfile(tag);
-        return loaded == null ? display() : loaded;
-    }
-
-    public static @Nullable Pottery readProfile(CompoundTag tag) {
-        Size size = Nbt.getBoolean(tag, "large") ? Size.LARGE : Size.SMALL;
-        List<PotteryDisc> discs = new ArrayList<>();
-        ListTag list = Nbt.list(tag, "discs");
-        if (list.size() > MAX_DISCS) {
-            return null;
-        }
-        for (int index = 0; index < list.size(); index++) {
-            CompoundTag discTag = Nbt.compoundAt(list, index);
-            double radius = Nbt.getDouble(discTag, "radius");
-            double inner = Nbt.getDouble(discTag, "inner");
-            // Older editors allowed the inner brush to cross the outer edge, producing a zero-width wall.
-            if (inner > radius && inner <= size.radius()) {
-                inner = radius;
-            }
-            discs.add(new PotteryDisc(Nbt.getDouble(discTag, "height"), radius, inner));
-        }
-        String paint = Nbt.getString(tag, "paint");
-        // Wide, shallow large vessels made before platters retain their capacity and fitted lid.
-        return validProfile(size, discs) ? new Pottery(size, discs, FacePaint.read(paint),
-                Nbt.getBoolean(tag, "platter")) : null;
-    }
-
     /** The pot a wheel forms: the installed template, or the plain vase when none is installed. */
     public static Pottery formed(Pottery template) {
         return template == null ? wheelShape() : template;
@@ -340,7 +318,7 @@ public final class Pottery {
      * Progress at least 1 returns {@code target}. Below 0 is 0.
      * The result keeps the target's disc count and heights.
      */
-    public static Pottery shaped(@Nullable Pottery start, Pottery target, double progress) {
+    public static Pottery shaped(Pottery start, Pottery target, double progress) {
         if (progress >= 1) {
             return target;
         }
@@ -376,7 +354,7 @@ public final class Pottery {
 
     /** Resample the silhouette into editable unit rings, keeping the lip and foot at the ends. */
     public Pottery withHeight(int height) {
-        int rows = Math.clamp(height, 1, this.size.units);
+        int rows = Math.max(1, Math.min(height, this.size.units));
         double originalHeight = this.height();
         List<PotteryDisc> rings = new ArrayList<>(rows);
         for (int i = 0; i < rows; i++) {
@@ -411,7 +389,7 @@ public final class Pottery {
      * Discs run from the lip down to the foot.
      */
     public static Pottery jug() {
-        return new Pottery(List.of(
+        return new Pottery(Arrays.asList(
                 new PotteryDisc(1.0, 3.4, 2.2),
                 new PotteryDisc(1.5, 2.6, 1.6),
                 new PotteryDisc(2.0, 4.2, 3.0),
@@ -429,6 +407,28 @@ public final class Pottery {
         return jug();
     }
 
-    public record Info(PotteryType type, int volume) {
+    public static final class Info {
+        private final PotteryType type;
+        private final int volume;
+
+        public Info(PotteryType type, int volume) {
+            this.type = type;
+            this.volume = volume;
+        }
+
+        public PotteryType type() { return type; }
+
+        public int volume() { return volume; }
+
+        @Override
+        public boolean equals(Object obj) {
+            if (!(obj instanceof Info)) return false;
+            Info other = (Info) obj;
+            return type == other.type
+                    && volume == other.volume;
+        }
+
+        @Override
+        public int hashCode() { return java.util.Objects.hash(type, volume); }
     }
 }

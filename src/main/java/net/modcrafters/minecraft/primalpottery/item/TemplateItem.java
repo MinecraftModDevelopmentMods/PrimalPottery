@@ -1,5 +1,6 @@
 package net.modcrafters.minecraft.primalpottery.item;
 
+import net.modcrafters.minecraft.primalpottery.pottery.PotteryTags;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.function.Consumer;
@@ -62,7 +63,7 @@ public final class TemplateItem extends Item {
     }
 
     public static void write(ItemStack stack, Pottery pottery) {
-        CustomData.update(DataComponents.CUSTOM_DATA, stack, tag -> tag.put("pottery", pottery.save()));
+        CustomData.update(DataComponents.CUSTOM_DATA, stack, tag -> tag.put("pottery", PotteryTags.save(pottery)));
     }
 
     public static Pottery read(ItemStack stack) {
@@ -74,7 +75,7 @@ public final class TemplateItem extends Item {
         if (pottery.isEmpty()) {
             return null;
         }
-        return Pottery.load(pottery);
+        return PotteryTags.load(pottery);
     }
 
     /** The saved profile, or the editor's starting shape. */
@@ -99,7 +100,7 @@ public final class TemplateItem extends Item {
     private static void appendBlueprintDetails(ItemStack stack, Consumer<Component> tooltip) {
         if (ModItems.isBlueprint(stack)) {
             Pottery.Info info = profile(stack).classify();
-            tooltip.accept(Component.translatable("tooltip.primalpottery.type", info.type().tooltipName()));
+            tooltip.accept(Component.translatable("tooltip.primalpottery.type", Component.translatable(info.type().tooltipKey())));
             tooltip.accept(Component.translatable(size(stack) == Pottery.Size.LARGE
                     ? "tooltip.primalpottery.wheel_clay_block" : "tooltip.primalpottery.wheel_clay_ball"));
             if (info.volume() > 0) {

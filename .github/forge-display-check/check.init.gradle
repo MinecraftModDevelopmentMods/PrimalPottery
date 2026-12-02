@@ -1,0 +1,18 @@
+// Only used by the hosted display check. The production jars are built in a separate Gradle invocation.
+gradle.beforeProject { p ->
+    if (p.path == ':forge') p.afterEvaluate {
+        p.sourceSets.main.java.srcDir(p.rootProject.file('.github/forge-display-check/1.20.1'))
+        p.legacyForge.runs.client {
+            gameDirectory = p.rootProject.file('build/display-check')
+            programArguments.addAll '--width', '854', '--height', '480'
+        }
+    }
+    if (p == p.rootProject && p.name == 'primalpottery-forge-1.12.2') p.afterEvaluate {
+        p.sourceSets.main.java.srcDir(p.file('../../.github/forge-display-check/1.12.2'))
+        p.minecraft.runs.client {
+            workingDirectory p.file('../../build/display-check')
+            args '--width','854','--height','480'
+            mods { primalpottery { source p.sourceSets.main } }
+        }
+    }
+}

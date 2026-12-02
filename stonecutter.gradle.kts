@@ -4,6 +4,7 @@ plugins {
     id("net.fabricmc.fabric-loom") version "1.18.1" apply false
     // see https://projects.neoforged.net/neoforged/moddevgradle for new versions
     id("net.neoforged.moddev") version "2.0.147" apply false
+    id("net.neoforged.moddev.legacyforge") version "2.0.147" apply false
 }
 
 stonecutter active "26.3"
@@ -61,8 +62,8 @@ subprojects {
     // The active version's merge writes this branch's shared sources. Other versions read those folders
     // while generating, so they have to wait for that write. Their own merge is not a dependency: running
     // it would copy the inactive version back over the shared sources.
-    if (parent != null) {
-        val activeNode = parent!!.project("26.3")
+    val activeNode = parent?.findProject("26.3")
+    if (activeNode != null && name.first().isDigit()) {
         if (path != activeNode.path) {
             val activeMerge = activeNode.tasks.named("stonecutterMerge")
             val activeTestMerge = activeNode.tasks.named("stonecutterMergeTest")

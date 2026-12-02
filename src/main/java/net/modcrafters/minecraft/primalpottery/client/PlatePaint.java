@@ -1,5 +1,6 @@
 package net.modcrafters.minecraft.primalpottery.client;
 
+import net.modcrafters.minecraft.primalpottery.pottery.PaintColors;
 import java.util.ArrayList;
 import java.util.List;
 import net.modcrafters.minecraft.primalpottery.pottery.FacePaint;
@@ -75,7 +76,7 @@ final class PlatePaint {
         float nz = (float)(-rise*Math.sin(mid)/normalLength);
         Mesh.Quad q = new Mesh.Quad(nx, ny, nz, Mesh.Texture.PIGMENT);
         q.cornerNormals = new float[12];
-        if (!atlas) q.pigment = FacePaint.rgb(ink);
+        if (!atlas) q.pigment = PaintColors.rgb(ink);
         for (int v = 0; v < 4; v++) {
             double u = v < 2 ? from : to;
             double t = (u-start)/(end-start);

@@ -1,0 +1,3 @@
+rootProject.name = 'primalpottery-forge-1.12.2'
+include 'core'
+project(':core').projectDir = file('../../core')

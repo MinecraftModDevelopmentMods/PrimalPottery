@@ -1,5 +1,6 @@
 package net.modcrafters.minecraft.primalpottery.client;
 
+import net.modcrafters.minecraft.primalpottery.pottery.PaintColors;
 import net.modcrafters.minecraft.primalpottery.pottery.Pottery;
 import net.modcrafters.minecraft.primalpottery.pottery.PotteryProfile;
 import net.modcrafters.minecraft.primalpottery.pottery.FacePaint;
@@ -80,7 +81,7 @@ final class PotteryPaint {
                     continue;
                 }
                 Mesh.Quad strip = new Mesh.Quad(face.nx, face.ny, face.nz, Mesh.Texture.PIGMENT);
-                strip.pigment = FacePaint.rgb(color);
+                strip.pigment = PaintColors.rgb(color);
                 strip.cornerNormals = new float[12];
                 for (int v = 0; v < 4; v++) {
                     float u = (v == 0 || v == 3 ? start : x) / 16F;

@@ -1,0 +1,14 @@
+modLoader="javafml"
+loaderVersion="[47,)"
+license="MIT"
+[[mods]]
+modId="primalpottery"
+version="${file.jarVersion}"
+displayName="Primal Pottery"
+description="Shape clay on a wheel. Forge preview with placeable painted pottery."
+[[dependencies.primalpottery]]
+modId="minecraft"
+mandatory=true
+versionRange="[1.20.1,1.20.2)"
+ordering="NONE"
+side="BOTH"

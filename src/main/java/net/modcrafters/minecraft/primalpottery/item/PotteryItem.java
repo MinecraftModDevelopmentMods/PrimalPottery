@@ -1,5 +1,6 @@
 package net.modcrafters.minecraft.primalpottery.item;
 
+import net.modcrafters.minecraft.primalpottery.pottery.PotteryTags;
 import java.util.Map;
 import java.util.function.Consumer;
 import net.minecraft.core.BlockPos;
@@ -103,7 +104,7 @@ public class PotteryItem extends BlockItem {
 
     @Override
     public Component getName(ItemStack stack) {
-        return dyedName(read(stack).classify().type().shapeName(), dye(stack));
+        return dyedName(Component.translatable(read(stack).classify().type().shapeKey()), dye(stack));
     }
 
     public static ItemStack stack(Pottery pottery) {
@@ -125,7 +126,7 @@ public class PotteryItem extends BlockItem {
     public static ItemStack stack(Pottery pottery, VesselContents contents, boolean lid, @Nullable String dye, @Nullable Planter planter) {
         ItemStack stack = new ItemStack(ModItems.POTTERY);
         CompoundTag tag = new CompoundTag();
-        tag.put("pottery", pottery.save());
+        tag.put("pottery", PotteryTags.save(pottery));
         contents = contents.limitedTo(pottery);
         contents.write(tag);
         if (planter != null) {
@@ -171,7 +172,7 @@ public class PotteryItem extends BlockItem {
             if (data == null || !data.contains("fluid") && !data.contains("soil")) {
                 Pottery profile = read(stack);
                 if (data == null || !data.contains("pottery")) {
-                    CustomData.update(DataComponents.CUSTOM_DATA, stack, tag -> tag.put("pottery", profile.save()));
+                    CustomData.update(DataComponents.CUSTOM_DATA, stack, tag -> tag.put("pottery", PotteryTags.save(profile)));
                 }
                 stack.set(DataComponents.MAX_STACK_SIZE, profile.size().emptyStackLimit);
             }
@@ -263,7 +264,7 @@ public class PotteryItem extends BlockItem {
         if (pottery.isEmpty()) {
             return Pottery.display();
         }
-        return Pottery.load(pottery);
+        return PotteryTags.load(pottery);
     }
 
     public static VesselContents contents(ItemStack stack) {

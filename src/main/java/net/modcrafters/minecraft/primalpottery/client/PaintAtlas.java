@@ -1,5 +1,6 @@
 package net.modcrafters.minecraft.primalpottery.client;
 
+import net.modcrafters.minecraft.primalpottery.pottery.PaintColors;
 import java.lang.ref.ReferenceQueue;
 import java.lang.ref.WeakReference;
 import java.util.ArrayList;
@@ -103,7 +104,7 @@ public final class PaintAtlas {
         for (int v = -1; v <= FacePaint.SIDE; v++) {
             for (int u = -1; u <= FacePaint.SIDE; u++) {
                 int ink = paint.color(Math.clamp(v, 0, FacePaint.SIDE-1) * FacePaint.SIDE + Math.clamp(u, 0, FacePaint.SIDE-1));
-                int argb = ink < 0 ? 0 : 0xFF000000 | FacePaint.rgb(ink);
+                int argb = ink < 0 ? 0 : 0xFF000000 | PaintColors.rgb(ink);
                 //? if >=26.1 {
                 pixels.setPixel(x+u, y+v, argb);
                 //?} else

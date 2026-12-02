@@ -1,0 +1,48 @@
+buildscript {
+    repositories {
+        maven { url = 'https://maven.minecraftforge.net/' }
+        mavenCentral()
+    }
+    dependencies { classpath 'net.minecraftforge.gradle:ForgeGradle:3.0.197' }
+}
+apply plugin: 'net.minecraftforge.gradle'
+apply plugin: 'java'
+
+def modProperties = new Properties()
+file('../../gradle.properties').withInputStream { modProperties.load(it) }
+version = modProperties.version
+sourceCompatibility = targetCompatibility = '1.8'
+project(':core').buildDir = file('build/core')
+evaluationDependsOn(':core')
+
+minecraft {
+    mappings channel: 'snapshot', version: '20171003-1.12'
+    runs {
+        client { workingDirectory project.file('run/client') }
+        server { workingDirectory project.file('run/server') }
+    }
+}
+dependencies {
+    minecraft 'net.minecraftforge:forge:1.12.2-14.23.5.2864'
+    implementation project(':core')
+}
+// MCP's merged development jar contains an extra Side.BUKKIT value which stock FML cannot initialize.
+// Use Forge's corrected pair of side markers only on the userdev launch classpath (ForgeGradle #748).
+configurations { devSideMarkers }
+dependencies { devSideMarkers 'net.minecraftforge:mergetool:0.2.3.3:forge@jar' }
+tasks.withType(JavaExec).matching { it.name in ['runClient', 'runServer'] }.configureEach {
+    doFirst { classpath = configurations.devSideMarkers + classpath }
+}
+jar {
+    from(project(':core').sourceSets.main.output)
+    from('../../LICENSE')
+    finalizedBy 'reobfJar'
+}
+processResources {
+    inputs.property 'version', version
+    filesMatching('mcmod.info') { expand(version: project.version) }
+    from('../../src/main/resources') { include 'assets/primalpottery/textures/block/fired_clay.png' }
+    from('../../forge/src/main/resources') {
+        include 'assets/primalpottery/models/**', 'assets/primalpottery/textures/block/pottery_inks.png'
+    }
+}

@@ -4,6 +4,7 @@ plugins {
 }
 
 // Version projects sit at :<mc> for the common code and :<loader>:<mc> for fabric and neoforge.
+evaluationDependsOn(':core')
 def loaderName = project.parent == rootProject ? 'common' : project.parent.name
 // The common project for this Minecraft version, e.g. :26.3 for :fabric:26.3.
 def commonProject = loaderName == 'common' ? project : rootProject.project(":${project.name}")
@@ -15,6 +16,7 @@ repositories {
 }
 
 dependencies {
+    implementation project(':core')
     // Null annotations: newer Minecraft ships JSpecify, 1.21.1 doesn't.
     compileOnly 'org.jspecify:jspecify:1.0.0'
 }
@@ -75,6 +77,7 @@ tasks.withType(Jar).configureEach {
 }
 
 jar {
+    from(project(':core').sourceSets.main.output)
 
     manifest {
         attributes([

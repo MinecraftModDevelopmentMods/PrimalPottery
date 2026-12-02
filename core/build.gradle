@@ -1,0 +1,11 @@
+plugins {
+    id 'java-library'
+}
+
+java {
+    sourceCompatibility = JavaVersion.VERSION_1_8
+    targetCompatibility = JavaVersion.VERSION_1_8
+}
+if (JavaVersion.current().isJava9Compatible()) {
+    tasks.withType(JavaCompile).configureEach { options.release = 8 }
+}

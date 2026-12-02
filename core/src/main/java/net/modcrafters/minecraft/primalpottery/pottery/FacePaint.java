@@ -1,16 +1,40 @@
 package net.modcrafters.minecraft.primalpottery.pottery;
 
-import net.minecraft.world.item.DyeColor;
+import java.util.Arrays;
 
 /** One upright 16 by 16 face, stored once and repeated around the vessel. */
-public record FacePaint(String pixels) {
+public final class FacePaint {
+    private final String pixels;
+
+    public FacePaint(String pixels) {
+        this.pixels = pixels;
+    }
+
+    public String pixels() { return pixels; }
+
+    @Override
+    public boolean equals(Object obj) {
+        if (!(obj instanceof FacePaint)) return false;
+        FacePaint other = (FacePaint) obj;
+        return pixels.equals(other.pixels);
+    }
+
+    @Override
+    public int hashCode() { return pixels.hashCode(); }
+
     public static final int SIDE = 16;
     public static final int CELLS = SIDE * SIDE;
     public static final int COLORS = 16;
     public static final int ERASE = -1;
-    public static final FacePaint EMPTY = new FacePaint(".".repeat(CELLS));
+    public static final FacePaint EMPTY = new FacePaint(blankPixels());
     private static final String FLOWER_INKS = "ipygtsl";
     private static final int[] FLOWER_RGB = {0xFFF1CA, 0xEAC89A, 0xF4C04D, 0xCA8338, 0x467D68, 0x62927A, 0x83A979};
+
+    private static String blankPixels() {
+        char[] pixels = new char[CELLS];
+        Arrays.fill(pixels, '.');
+        return new String(pixels);
+    }
 
     public static FacePaint read(String pixels) {
         if ("flower".equals(pixels)) return readLegacyFlower();
@@ -44,15 +68,5 @@ public record FacePaint(String pixels) {
         return new FacePaint(next.toString());
     }
 
-    public static int rgb(int color) {
-        if (color >= COLORS) {
-            return FLOWER_RGB[color - COLORS];
-        }
-        //? if >=1.21 {
-        return DyeColor.byId(color).getTextureDiffuseColor() & 0xFFFFFF;
-        //?} else {
-        /*float[] rgb = DyeColor.byId(color).getTextureDiffuseColors();
-        return Math.round(rgb[0] * 255) << 16 | Math.round(rgb[1] * 255) << 8 | Math.round(rgb[2] * 255);
-        *///?}
-    }
+    public static int flowerRgb(int color) { return FLOWER_RGB[color - COLORS]; }
 }

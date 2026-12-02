@@ -1,5 +1,6 @@
 package net.modcrafters.minecraft.primalpottery.client;
 
+import net.modcrafters.minecraft.primalpottery.pottery.PaintColors;
 import net.minecraft.ChatFormatting;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.Button;
@@ -158,7 +159,7 @@ public final class PaintingScreen extends AbstractContainerScreen<PaintingMenu> 
             for (int column = 0; column < columns; column++) {
                 int color = pattern.color(paintCell(column, row));
                 int px = gridLeft + column*PIXEL, py = gridTop + row*PIXEL;
-                graphics.fill(px, py, px+PIXEL-1, py+PIXEL-1, color < 0 ? clay : 0xFF000000 | FacePaint.rgb(color));
+                graphics.fill(px, py, px+PIXEL-1, py+PIXEL-1, color < 0 ? clay : 0xFF000000 | PaintColors.rgb(color));
             }
         }
         if (columns < FacePaint.SIDE) {
@@ -176,7 +177,7 @@ public final class PaintingScreen extends AbstractContainerScreen<PaintingMenu> 
         for (int color = 0; color < FacePaint.COLORS; color++) {
             int px = x+TANK_X+STRIDE*color, py = y+TANK_Y;
             graphics.fill(px, py, px+SWATCH_SIZE, py+SWATCH_SIZE, selected == color ? 0xFFFFFFFF : 0xFF695E56);
-            graphics.fill(px+1, py+1, px+SWATCH_SIZE-1, py+SWATCH_SIZE-1, 0xFF000000 | FacePaint.rgb(color));
+            graphics.fill(px+1, py+1, px+SWATCH_SIZE-1, py+SWATCH_SIZE-1, 0xFF000000 | PaintColors.rgb(color));
             int gaugeY = py+SWATCH_SIZE+1;
             graphics.fill(px, gaugeY, px+SWATCH_SIZE, gaugeY+2, 0xFF40352D);
             int fill = Math.ceilDiv(menu.volume(color)*SWATCH_SIZE, 100);

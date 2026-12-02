@@ -20,7 +20,29 @@ public final class PotteryProfile {
     private static final double SLOPE_REACH = Pottery.PIXEL * 2;
     private static final int SLOPE_STEPS = 4;
 
-    public record Station(double y, double radius) {
+    public static final class Station {
+        private final double y;
+        private final double radius;
+
+        public Station(double y, double radius) {
+            this.y = y;
+            this.radius = radius;
+        }
+
+        public double y() { return y; }
+
+        public double radius() { return radius; }
+
+        @Override
+        public boolean equals(Object obj) {
+            if (!(obj instanceof Station)) return false;
+            Station other = (Station) obj;
+            return Double.compare(y, other.y) == 0
+                    && Double.compare(radius, other.radius) == 0;
+        }
+
+        @Override
+        public int hashCode() { return java.util.Objects.hash(y, radius); }
     }
 
     private static final class Slope {
@@ -52,8 +74,7 @@ public final class PotteryProfile {
     }
 
     public static List<Station> profile(List<PotteryDisc> discs, boolean inner) {
-        List<PotteryDisc> rising = discs.reversed();
-        int count = rising.size();
+        int count = discs.size();
         List<Station> stations = new ArrayList<>();
         if (count == 0) {
             return stations;
@@ -62,17 +83,17 @@ public final class PotteryProfile {
         double[] radius = new double[count];
         double y = 0;
         for (int index = 0; index < count; index++) {
-            y += Math.max(0, rising.get(index).height());
+            y += Math.max(0, discs.get(count - 1 - index).height());
             y1[index] = y;
-            radius[index] = inner ? clampedInner(rising.get(index)) : clayRadius(rising.get(index));
+            radius[index] = inner ? clampedInner(discs.get(count - 1 - index)) : clayRadius(discs.get(count - 1 - index));
         }
         double top = y;
         List<Slope> slopes = new ArrayList<>();
         double sectionBase = 0;
         int firstSlope = 0;
         for (int index = 0; index < count - 1; index++) {
-            PotteryDisc belowDisc = rising.get(index);
-            PotteryDisc aboveDisc = rising.get(index + 1);
+            PotteryDisc belowDisc = discs.get(count - 1 - index);
+            PotteryDisc aboveDisc = discs.get(count - 2 - index);
             // A floor or a gap ends the continuous shell. Easing cannot cross that face.
             if ((clampedInner(belowDisc) > 0) != (clampedInner(aboveDisc) > 0)
                     || clayRadius(belowDisc) == 0 || clayRadius(aboveDisc) == 0) {
@@ -89,8 +110,8 @@ public final class PotteryProfile {
                 continue;
             }
             double joint = y1[index];
-            double below = Math.max(Math.max(0, rising.get(index).height()) / 2.0, SLOPE_REACH);
-            double above = Math.max(Math.max(0, rising.get(index + 1).height()) / 2.0, SLOPE_REACH);
+            double below = Math.max(Math.max(0, discs.get(count - 1 - index).height()) / 2.0, SLOPE_REACH);
+            double above = Math.max(Math.max(0, discs.get(count - 2 - index).height()) / 2.0, SLOPE_REACH);
             slopes.add(new Slope(index, joint, radius[index], radius[index + 1], Math.max(sectionBase, joint - below), joint + above));
         }
         for (int index = 0; index < slopes.size() - 1; index++) {
@@ -210,6 +231,6 @@ public final class PotteryProfile {
             }
             remaining -= segment;
         }
-        return wall.getLast().y;
+        return wall.get(wall.size() - 1).y;
     }
 }

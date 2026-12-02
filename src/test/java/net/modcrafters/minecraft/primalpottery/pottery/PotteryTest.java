@@ -44,17 +44,17 @@ import org.junit.jupiter.api.Test;
 class PotteryTest {
     @Test
     void legacyFlowerLoadsAsEditablePixelsAndSavesInTheCustomFormat() {
-        var saved = Pottery.jug().save();
+        var saved = PotteryTags.save(Pottery.jug());
         assertFalse(saved.contains("paint"));
         saved.putString("paint", "flower");
-        var pot = Pottery.load(saved);
+        var pot = PotteryTags.load(saved);
         var pixels = pot.paint();
         int petal = FacePaint.SIDE + 7;
-        assertEquals(0xFFF1CA, FacePaint.rgb(pixels.color(petal)));
-        assertEquals(pixels.pixels(), Nbt.getString(pot.save(), "paint"));
+        assertEquals(0xFFF1CA, PaintColors.rgb(pixels.color(petal)));
+        assertEquals(pixels.pixels(), Nbt.getString(PotteryTags.save(pot), "paint"));
         var edited = pot.withPaint(pixels.with(petal, FacePaint.ERASE));
         assertEquals(pixels.color(petal + 1), edited.paint().color(petal + 1));
-        assertEquals(FacePaint.ERASE, Pottery.load(edited.save()).paint().color(petal));
+        assertEquals(FacePaint.ERASE, PotteryTags.load(PotteryTags.save(edited)).paint().color(petal));
     }
 
     private static final Map<String, Integer> DYE_COLORS = Map.ofEntries(
@@ -233,13 +233,13 @@ class PotteryTest {
         Pottery platter = new Pottery(Pottery.Size.LARGE, List.of(new PotteryDisc(5, 12.8, 10), new PotteryDisc(1, 10)));
         assertEquals(new Pottery.Info(PotteryType.PLATTER, 0), platter.classify());
         assertNull(platter.lidDisc());
-        CompoundTag tag = platter.save();
-        assertTrue(Pottery.load(tag).isPlatter());
+        CompoundTag tag = PotteryTags.save(platter);
+        assertTrue(PotteryTags.load(tag).isPlatter());
         tag.remove("platter");
-        Pottery legacy = Pottery.load(tag);
+        Pottery legacy = PotteryTags.load(tag);
         assertTrue(legacy.classify().volume() > 0);
         assertTrue(legacy.cover() != null);
-        assertFalse(Pottery.load(legacy.withPaint(FacePaint.EMPTY.with(0, 3)).save()).isPlatter());
+        assertFalse(PotteryTags.load(PotteryTags.save(legacy.withPaint(FacePaint.EMPTY.with(0, 3)))).isPlatter());
         assertFalse(new Pottery(Pottery.Size.LARGE, List.of(new PotteryDisc(6, 12.79))).isPlatter());
         assertFalse(new Pottery(Pottery.Size.LARGE, List.of(new PotteryDisc(7, 16))).isPlatter());
     }
@@ -315,9 +315,9 @@ class PotteryTest {
 
     @Test
     void itemNameUsesJugBowlOrPottery() {
-        assertEquals(Component.translatable("pottery.primalpottery.shape.bowl"), vessel(5).classify().type().shapeName());
-        assertEquals(Component.translatable("pottery.primalpottery.shape.pottery"), vessel(4).classify().type().shapeName());
-        assertEquals(Component.translatable("pottery.primalpottery.shape.jug"), vessel(2.7).classify().type().shapeName());
+        assertEquals(Component.translatable("pottery.primalpottery.shape.bowl"), Component.translatable(vessel(5).classify().type().shapeKey()));
+        assertEquals(Component.translatable("pottery.primalpottery.shape.pottery"), Component.translatable(vessel(4).classify().type().shapeKey()));
+        assertEquals(Component.translatable("pottery.primalpottery.shape.jug"), Component.translatable(vessel(2.7).classify().type().shapeKey()));
         assertEquals(
                 Component.translatable("item.primalpottery.raw_shape", Component.translatable("pottery.primalpottery.shape.jug")),
                 RawPotteryItem.stack(vessel(2.7)).getHoverName()
@@ -366,7 +366,7 @@ class PotteryTest {
         assertEquals(1, new ItemStack(ModItems.RAW_POTTERY).getMaxStackSize());
         CompoundTag tag = PotteryItem.customData(raw);
         assertEquals("blue", Nbt.getString(tag, "dye"));
-        assertEquals(profile.discs(), Pottery.load(Nbt.compound(tag, "pottery")).discs());
+        assertEquals(profile.discs(), PotteryTags.load(Nbt.compound(tag, "pottery")).discs());
         assertFalse(tag.contains("fluid"));
         assertFalse(tag.contains("lid"));
         assertEquals(0x2F4BFF, raw.getItem().getName(raw).getStyle().getColor().getValue());
@@ -383,10 +383,10 @@ class PotteryTest {
         ItemStack missing = new ItemStack(ModItems.RAW_POTTERY);
         assertNull(RawPotteryItem.wheelProfile(missing));
         CompoundTag broken = new CompoundTag();
-        broken.put("pottery", new Pottery(List.of(new PotteryDisc(0, 2))).save());
+        broken.put("pottery", PotteryTags.save(new Pottery(List.of(new PotteryDisc(0, 2)))));
         missing.set(net.minecraft.core.component.DataComponents.CUSTOM_DATA, net.minecraft.world.item.component.CustomData.of(broken));
         assertNull(RawPotteryItem.wheelProfile(missing));
-        assertEquals(Pottery.display().discs(), Pottery.load(Nbt.compound(broken, "pottery")).discs());
+        assertEquals(Pottery.display().discs(), PotteryTags.load(Nbt.compound(broken, "pottery")).discs());
 
         ItemStack fired = PotteryItem.stack(profile, VesselContents.EMPTY, false, "blue");
         ItemStack undyed = PotteryItem.stack(profile);
@@ -497,7 +497,7 @@ class PotteryTest {
             assertEquals(5, shortPot.discs().getFirst().radius());
             assertEquals(4, shortPot.discs().getLast().radius());
             assertEquals(0, shortPot.discs().getLast().innerRadius());
-            assertEquals(shortPot.discs(), Pottery.load(shortPot.save()).discs());
+            assertEquals(shortPot.discs(), PotteryTags.load(PotteryTags.save(shortPot)).discs());
             assertEquals(size.units, shape.withHeight(99).height());
             assertEquals(1, shape.withHeight(0).height());
         }
@@ -575,7 +575,7 @@ class PotteryTest {
         assertFalse(Pottery.validProfile(Pottery.Size.SMALL, TemplateItem.fresh(Pottery.Size.LARGE).discs()));
         assertFalse(Pottery.validProfile(Pottery.Size.LARGE, List.of(new PotteryDisc(33, 16))));
         assertFalse(Pottery.validProfile(Pottery.Size.LARGE, List.of(new PotteryDisc(32, 16.1))));
-        assertEquals(Pottery.Size.SMALL, Pottery.load(Pottery.jug().save()).size());
+        assertEquals(Pottery.Size.SMALL, PotteryTags.load(PotteryTags.save(Pottery.jug())).size());
     }
 
     @Test
@@ -585,13 +585,13 @@ class PotteryTest {
                 new PotteryDisc(1, 2, Double.NaN), new PotteryDisc(1, 2, -1))) {
             Pottery bad = new Pottery(List.of(invalid));
             assertFalse(Pottery.validProfile(bad.discs()));
-            assertEquals(Pottery.display().discs(), Pottery.load(bad.save()).discs());
+            assertEquals(Pottery.display().discs(), PotteryTags.load(PotteryTags.save(bad)).discs());
         }
         assertFalse(Pottery.validProfile(List.of(new PotteryDisc(8, 2), new PotteryDisc(8.01, 2))));
         assertFalse(Pottery.validProfile(java.util.Collections.nCopies(65, new PotteryDisc(0.1, 2))));
         Pottery crossed = new Pottery(List.of(new PotteryDisc(1, 2, 3), new PotteryDisc(1, 2)));
         assertFalse(Pottery.validProfile(crossed.discs()));
-        assertEquals(List.of(new PotteryDisc(1, 2, 2), new PotteryDisc(1, 2)), Pottery.load(crossed.save()).discs());
+        assertEquals(List.of(new PotteryDisc(1, 2, 2), new PotteryDisc(1, 2)), PotteryTags.load(PotteryTags.save(crossed)).discs());
     }
 
     @Test
@@ -601,7 +601,7 @@ class PotteryTest {
                 new PotteryDisc(2, 4, 2),
                 new PotteryDisc(1, 4, 0)
         ));
-        Pottery loaded = Pottery.load(pottery.save());
+        Pottery loaded = PotteryTags.load(PotteryTags.save(pottery));
         assertEquals(PotteryType.JUG, loaded.classify().type());
         assertEquals(3, loaded.discs().size());
         assertEquals(4, loaded.discs().getFirst().radius(), 0.0001);

@@ -1,5 +1,6 @@
 package net.modcrafters.minecraft.primalpottery.client;
 
+import net.modcrafters.minecraft.primalpottery.pottery.PotteryTags;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotSame;
@@ -33,7 +34,7 @@ class MeshTest {
         int[] pixels = new int[256];
         var sheet = new java.awt.image.BufferedImage(32, 64, java.awt.image.BufferedImage.TYPE_INT_ARGB);
         sheet.setRGB(31, 33, -1);
-        int tint = 0xff000000 | net.modcrafters.minecraft.primalpottery.pottery.FacePaint.rgb(11);
+        int tint = 0xff000000 | net.modcrafters.minecraft.primalpottery.pottery.PaintColors.rgb(11);
         ItemIconStamp.sampleFrame(pixels, sheet::getRGB, 0, 32, 32, 32, tint);
         assertEquals(".".repeat(15) + "L" + ".".repeat(240), ItemIconStamp.quantize(pixels));
         assertEquals(tint, ItemIconStamp.composite(tint, 0, -1));
@@ -74,7 +75,7 @@ class MeshTest {
     void firedMeshCacheReusesEqualProfilesAndKeepsFinishesAndPositionsSeparate() {
         Pottery jug = Pottery.jug();
         Mesh plain = Mesh.firedVessel(0, 0, 0, jug);
-        assertSame(plain, Mesh.firedVessel(0, 0, 0, Pottery.load(jug.save())));
+        assertSame(plain, Mesh.firedVessel(0, 0, 0, PotteryTags.load(PotteryTags.save(jug))));
         assertNotSame(plain, Mesh.firedVessel(8, 0, 0, jug));
         var custom = new Pottery(jug.size(), jug.discs(), jug.paint().with(48, 3));
         assertSame(plain, Mesh.placedVessel(0, 0, custom, 1));

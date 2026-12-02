@@ -1,5 +1,6 @@
 package net.modcrafters.minecraft.primalpottery.block;
 
+import net.modcrafters.minecraft.primalpottery.pottery.PotteryTags;
 import java.util.Arrays;
 import java.util.List;
 import net.minecraft.core.BlockPos;
@@ -496,7 +497,7 @@ public class PotteryBlockEntity extends BlockEntity {
             Pottery slot = this.slots[index];
             CompoundTag entry = new CompoundTag();
             if (slot != null) {
-                entry.put("pottery", slot.save());
+                entry.put("pottery", PotteryTags.save(slot));
                 this.contents[index].write(entry);
                 if (this.planters[index] != null) {
                     this.planters[index].save(entry);
@@ -532,7 +533,7 @@ public class PotteryBlockEntity extends BlockEntity {
             }
             CompoundTag pottery = Nbt.compound(entry, "pottery");
             if (!pottery.isEmpty()) {
-                this.slots[index] = Pottery.load(pottery);
+                this.slots[index] = PotteryTags.load(pottery);
                 if (this.slots[index] == null) continue;
                 if (index >= CORNERS) this.slots[index] = this.slots[index].fitSavedPlate();
                 this.contents[index] = VesselContents.read(entry).limitedTo(this.slots[index]);

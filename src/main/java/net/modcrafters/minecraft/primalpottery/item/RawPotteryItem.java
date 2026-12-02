@@ -1,5 +1,6 @@
 package net.modcrafters.minecraft.primalpottery.item;
 
+import net.modcrafters.minecraft.primalpottery.pottery.PotteryTags;
 import java.util.List;
 import java.util.function.Consumer;
 import net.minecraft.ChatFormatting;
@@ -35,7 +36,7 @@ public class RawPotteryItem extends Item {
     public static ItemStack stack(Pottery pottery, @Nullable String dye) {
         ItemStack stack = new ItemStack(ModItems.RAW_POTTERY);
         CompoundTag tag = new CompoundTag();
-        tag.put("pottery", pottery.save());
+        tag.put("pottery", PotteryTags.save(pottery));
         if (dye != null && !dye.isEmpty()) {
             tag.putString("dye", dye);
         }
@@ -63,7 +64,7 @@ public class RawPotteryItem extends Item {
 
     /**
      * The profile a wheel may reshape. Null when the stack is dyed, or the pottery compound is missing or invalid.
-     * {@link Pottery#load} would substitute the display vase for a bad tag, so that stack must not be accepted.
+     * {@link PotteryTags#load} would substitute the display vase for a bad tag, so that stack must not be accepted.
      */
     public static @Nullable Pottery wheelProfile(ItemStack stack) {
         if (!stack.is(ModItems.RAW_POTTERY) || PotteryItem.dye(stack) != null) {
@@ -77,13 +78,13 @@ public class RawPotteryItem extends Item {
         if (pottery.isEmpty()) {
             return null;
         }
-        return Pottery.readProfile(pottery);
+        return PotteryTags.readProfile(pottery);
     }
 
     @Override
     public Component getName(ItemStack stack) {
         return PotteryItem.dyedName(
-                Component.translatable("item.primalpottery.raw_shape", PotteryItem.read(stack).classify().type().shapeName()),
+                Component.translatable("item.primalpottery.raw_shape", Component.translatable(PotteryItem.read(stack).classify().type().shapeKey())),
                 PotteryItem.dye(stack)
         );
     }
