@@ -12,6 +12,7 @@ import net.minecraft.world.level.material.Fluid;
 import net.minecraft.world.level.material.Fluids;
 import net.modcrafters.minecraft.primalpottery.Ids;
 import org.jspecify.annotations.Nullable;
+import org.joml.Vector3f;
 
 public final class Sprites {
     private static final Identifier FIRED_CLAY = Ids.of("block/fired_clay");
@@ -174,9 +175,19 @@ public final class Sprites {
     }
 
     private static void write(Mesh mesh, @Nullable TextureAtlasSprite forced, VertexConsumer buffer, PoseStack.Pose pose, int light, int red, int green, int blue, int alpha, boolean shade) {
+        Vector3f transformed = new Vector3f();
+        Mesh.Texture lastTexture = null;
+        TextureAtlasSprite lastSprite = null;
         for (Mesh.Quad quad : mesh.quads()) {
             boolean paint = quad.texture == Mesh.Texture.FLOWER_PAINT || quad.texture == Mesh.Texture.PIGMENT;
-            TextureAtlasSprite sprite = forced == null || paint ? get(quad.texture) : forced;
+            TextureAtlasSprite sprite = forced;
+            if (sprite == null || paint) {
+                if (lastTexture != quad.texture) {
+                    lastTexture = quad.texture;
+                    lastSprite = get(lastTexture);
+                }
+                sprite = lastSprite;
+            }
             int r = paint ? (quad.pigment >> 16) & 255 : red;
             int g = paint ? (quad.pigment >> 8) & 255 : green;
             int b = paint ? quad.pigment & 255 : blue;
@@ -191,7 +202,7 @@ public final class Sprites {
                 float brightness = shade && normals != null
                         ? nx * nx * 0.6F + nz * nz * 0.8F + ny * ny * (ny > 0 ? 1.0F : 0.5F)
                         : flatShade;
-                put(buffer, pose, quad.x[vertex], quad.y[vertex], quad.z[vertex],
+                put(buffer, pose, transformed, quad.x[vertex], quad.y[vertex], quad.z[vertex],
                         sampleU(sprite, quad.u[vertex]), sampleV(sprite, quad.v[vertex]), light,
                         (int) (r * brightness), (int) (g * brightness), (int) (b * brightness), alpha, nx, ny, nz);
             }
@@ -220,9 +231,10 @@ public final class Sprites {
         int red = (color >> 16) & 255;
         int green = (color >> 8) & 255;
         int blue = color & 255;
+        Vector3f transformed = new Vector3f();
         for (Mesh.Quad quad : mesh.quads()) {
             for (int vertex = 0; vertex < 4; vertex++) {
-                put(buffer, pose, quad.x[vertex], quad.y[vertex], quad.z[vertex], sampleU(sprite, quad.u[vertex]), sampleV(sprite, quad.v[vertex]), light, red, green, blue, 255, quad.nx, quad.ny, quad.nz);
+                put(buffer, pose, transformed, quad.x[vertex], quad.y[vertex], quad.z[vertex], sampleU(sprite, quad.u[vertex]), sampleV(sprite, quad.v[vertex]), light, red, green, blue, 255, quad.nx, quad.ny, quad.nz);
             }
         }
     }
@@ -233,11 +245,12 @@ public final class Sprites {
 
     static void drawPaint(Mesh overlay, PaintAtlas.Tile tile, VertexConsumer buffer, PoseStack.Pose pose, int light) {
         tile.page().upload();
+        Vector3f transformed = new Vector3f();
         for (Mesh.Quad quad : overlay.quads()) {
             for (int v = 0; v < 4; v++) {
                 float u = (tile.x() + quad.u[v]) / PaintAtlas.SIZE;
                 float t = (tile.y() + quad.v[v]) / PaintAtlas.SIZE;
-                put(buffer, pose, quad.x[v], quad.y[v], quad.z[v], u, t, light, 255, 255, 255, 255,
+                put(buffer, pose, transformed, quad.x[v], quad.y[v], quad.z[v], u, t, light, 255, 255, 255, 255,
                         quad.cornerNormals[3*v], quad.cornerNormals[3*v+1], quad.cornerNormals[3*v+2]);
             }
         }
@@ -250,6 +263,7 @@ public final class Sprites {
     private static void put(
             VertexConsumer buffer,
             PoseStack.Pose pose,
+            Vector3f transformed,
             float x,
             float y,
             float z,
@@ -264,10 +278,16 @@ public final class Sprites {
             float ny,
             float nz
     ) {
+        pose.pose().transformPosition(x, y, z, transformed);
+        float px = transformed.x, py = transformed.y, pz = transformed.z;
+        pose.transformNormal(nx, ny, nz, transformed);
+        // Use the consumer's whole-vertex path for the entity buffer format.
         //? if <1.21 {
-        /*buffer.vertex(pose, x, y, z).color(red, green, blue, alpha).uv(u, v).overlayCoords(OverlayTexture.NO_OVERLAY).uv2(light).normal(pose, nx, ny, nz).endVertex();
+        /*buffer.vertex(px, py, pz, red / 255F, green / 255F, blue / 255F, alpha / 255F,
+                u, v, OverlayTexture.NO_OVERLAY, light, transformed.x, transformed.y, transformed.z);
         *///?} else {
-        buffer.addVertex(pose, x, y, z).setColor(red, green, blue, alpha).setUv(u, v).setOverlay(OverlayTexture.NO_OVERLAY).setUv2(light & 0xFFFF, light >> 16).setNormal(pose, nx, ny, nz);
+        int argb = alpha << 24 | red << 16 | green << 8 | blue;
+        buffer.addVertex(px, py, pz, argb, u, v, OverlayTexture.NO_OVERLAY, light, transformed.x, transformed.y, transformed.z);
         //?}
     }
 }

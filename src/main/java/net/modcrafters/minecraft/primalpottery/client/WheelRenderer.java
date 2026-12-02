@@ -5,6 +5,11 @@ import static net.modcrafters.minecraft.primalpottery.block.PotteryWheelBlockEnt
 
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.math.Axis;
+import java.util.Map;
+import java.util.WeakHashMap;
+import net.minecraft.core.component.DataComponents;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.component.CustomData;
 import net.minecraft.client.renderer.blockentity.BlockEntityRenderer;
 //? if >=26.1
 import net.minecraft.client.renderer.blockentity.state.BlockEntityRenderState;
@@ -17,6 +22,44 @@ public final class WheelRenderer implements BlockEntityRenderer<PotteryWheelBloc
 /*public final class WheelRenderer implements BlockEntityRenderer<PotteryWheelBlockEntity> {
 *///?}
     private static final WheelModel MODEL = WheelModel.load();
+
+    private final Map<PotteryWheelBlockEntity, WheelMeshes> meshes = new WeakHashMap<>();
+
+    private static final class WheelMeshes {
+        private ItemStack blueprint;
+        private CustomData blueprintData;
+        private Mesh guides;
+        private Pottery start;
+        private Pottery target;
+        private float progress;
+        private Mesh forming;
+
+        void update(PotteryWheelBlockEntity wheel) {
+            ItemStack installed = wheel.templateItem();
+            if (installed.isEmpty()) installed = ItemStack.EMPTY;
+            CustomData data = installed.get(DataComponents.CUSTOM_DATA);
+            if (installed != blueprint || data != blueprintData) {
+                blueprint = installed;
+                blueprintData = data;
+                Pottery template = wheel.template();
+                guides = template == null ? null : pattern(template);
+            }
+
+            Pottery nextTarget = wheel.hasClay() ? wheel.formed() : null;
+            if (target != nextTarget || start != wheel.start() || progress != wheel.clayProgress()) {
+                target = nextTarget;
+                start = wheel.start();
+                progress = wheel.clayProgress();
+                forming = target == null ? null : clay(Pottery.shaped(start, target, progress));
+            }
+        }
+    }
+
+    private WheelMeshes meshesFor(PotteryWheelBlockEntity wheel) {
+        WheelMeshes result = meshes.computeIfAbsent(wheel, ignored -> new WheelMeshes());
+        result.update(wheel);
+        return result;
+    }
 
     //? if >=26.1 {
     @Override
@@ -34,11 +77,9 @@ public final class WheelRenderer implements BlockEntityRenderer<PotteryWheelBloc
     ) {
         BlockEntityRenderState.extractBase(blockEntity, state, breakProgress);
         state.angle = blockEntity.angle();
-        state.hasClay = blockEntity.hasClay();
-        state.progress = blockEntity.clayProgress();
-        state.template = blockEntity.template();
-        state.start = blockEntity.start();
-        state.target = state.hasClay ? blockEntity.formed() : null;
+        WheelMeshes meshes = meshesFor(blockEntity);
+        state.guides = meshes.guides;
+        state.forming = meshes.forming;
     }
 
     @Override
@@ -51,7 +92,7 @@ public final class WheelRenderer implements BlockEntityRenderer<PotteryWheelBloc
         var renderType = net.minecraft.client.renderer.rendertype.RenderTypes.entitySolid(Sprites.blocks());
         poseStack.pushPose();
         poseStack.scale(1 / 32.0F, 1 / 32.0F, 1 / 32.0F);
-        Mesh pattern = state.template == null ? null : pattern(state.template);
+        Mesh pattern = state.guides;
         collector.submitCustomGeometry(poseStack, renderType, (pose, buffer) -> {
             Sprites.draw(MODEL.stand(), buffer, pose, state.lightCoords);
             if (pattern != null) {
@@ -61,7 +102,7 @@ public final class WheelRenderer implements BlockEntityRenderer<PotteryWheelBloc
         poseStack.translate(16, 0, 16);
         poseStack.rotate(Axis.YP, -state.angle);
         poseStack.translate(-16, 0, -16);
-        Mesh clay = state.hasClay ? clay(Pottery.shaped(state.start, state.target, state.progress)) : null;
+        Mesh clay = state.forming;
         collector.submitCustomGeometry(poseStack, renderType, (pose, buffer) -> {
             Sprites.draw(MODEL.spinning(), buffer, pose, state.lightCoords);
             if (clay != null) {
@@ -78,11 +119,8 @@ public final class WheelRenderer implements BlockEntityRenderer<PotteryWheelBloc
 
     public static final class State extends BlockEntityRenderState {
         public float angle;
-        public boolean hasClay;
-        public float progress;
-        public Pottery template;
-        public Pottery start;
-        public Pottery target;
+        private Mesh guides;
+        private Mesh forming;
     }
     //?} else {
     /*@Override
@@ -99,9 +137,9 @@ public final class WheelRenderer implements BlockEntityRenderer<PotteryWheelBloc
         var buffer = buffers.getBuffer(net.minecraft.client.renderer.RenderType.entitySolid(Sprites.blocks()));
         var pose = poseStack.last();
         Sprites.draw(MODEL.stand(), buffer, pose, light);
-        Pottery template = blockEntity.template();
-        if (template != null) {
-            Sprites.draw(pattern(template), buffer, pose, light);
+        WheelMeshes meshes = meshesFor(blockEntity);
+        if (meshes.guides != null) {
+            Sprites.draw(meshes.guides, buffer, pose, light);
         }
         poseStack.pushPose();
         poseStack.translate(16, 0, 16);
@@ -109,9 +147,8 @@ public final class WheelRenderer implements BlockEntityRenderer<PotteryWheelBloc
         poseStack.translate(-16, 0, -16);
         pose = poseStack.last();
         Sprites.draw(MODEL.spinning(), buffer, pose, light);
-        if (blockEntity.hasClay()) {
-            Pottery shaped = Pottery.shaped(blockEntity.start(), blockEntity.formed(), blockEntity.clayProgress());
-            Sprites.draw(clay(shaped), buffer, pose, light, Sprites.rawTexture());
+        if (meshes.forming != null) {
+            Sprites.draw(meshes.forming, buffer, pose, light, Sprites.rawTexture());
         }
         poseStack.popPose();
         poseStack.popPose();

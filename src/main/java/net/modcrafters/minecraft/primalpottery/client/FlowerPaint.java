@@ -6,29 +6,7 @@ import net.modcrafters.minecraft.primalpottery.pottery.FacePaint;
 
 /** Maps one square of slip decoration across the throwing rings of each exterior face. */
 final class FlowerPaint {
-    private record Key(boolean plate, double x, double y, double z, java.util.List<net.modcrafters.minecraft.primalpottery.pottery.PotteryDisc> discs, FacePaint paint) {}
-
-    private static final java.util.LinkedHashMap<Key, Mesh> vessels = new java.util.LinkedHashMap<>(16, 0.75F, true);
-    private static int cachedQuads;
-
     private FlowerPaint() {
-    }
-
-    static synchronized Mesh vessel(double x, double base, double z, Pottery pottery) {
-        Key key = new Key(pottery.isPlate(), x, base, z, pottery.discs(), pottery.paint());
-        Mesh mesh = vessels.get(key);
-        if (mesh == null) {
-            mesh = new Mesh();
-            mesh.vessel(x, base, z, pottery.discs(), Mesh.Texture.FIRED_CLAY);
-            mesh.fitSprite();
-            apply(mesh, x, base, z, pottery);
-            vessels.put(key, mesh);
-            cachedQuads += mesh.quads().size();
-            while (vessels.size() > 64 || cachedQuads > 32768) {
-                cachedQuads -= vessels.pollFirstEntry().getValue().quads().size();
-            }
-        }
-        return mesh;
     }
 
     static void apply(Mesh vessel, double x, double base, double z, Pottery pottery) {
