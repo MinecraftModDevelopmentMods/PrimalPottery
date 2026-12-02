@@ -16,8 +16,8 @@ import net.minecraft.client.renderer.state.level.FirstPersonHandsAndItemsRenderS
 import net.minecraft.client.renderer.state.level.PlayerRenderState;
 @Mixin(net.minecraft.client.renderer.FirstPersonHandsAndItemsRenderer.class)
 //?} else {
-//@Mixin(net.minecraft.client.renderer.ItemInHandRenderer.class)
-//?}
+/*@Mixin(net.minecraft.client.renderer.ItemInHandRenderer.class)
+*///?}
 abstract class CutleryArmMixin {
     //? if >=26.1 {
     @Inject(method = "submitArmWithItem", at = @At("HEAD"), cancellable = true)
