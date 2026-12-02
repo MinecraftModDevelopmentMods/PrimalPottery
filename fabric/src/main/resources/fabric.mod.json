@@ -10,6 +10,7 @@
     "license": "${license}",
     "environment": "*",
     "accessWidener": "primalpottery.accesswidener",
+    "mixins": ["primalpottery.mixins.json"],
     "entrypoints": {
         "main": [
             "net.modcrafters.minecraft.primalpottery.fabric.PrimalPotteryFabric"

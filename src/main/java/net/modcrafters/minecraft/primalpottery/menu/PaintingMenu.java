@@ -185,7 +185,7 @@ public final class PaintingMenu extends AbstractContainerMenu {
     }
 
     private void writeCell(ItemStack stack, Pottery before, int cell, int color) {
-        Pottery painted = new Pottery(before.size(), before.discs(), before.paint().with(cell, color));
+        Pottery painted = before.withPaint(before.paint().with(cell, color));
         CustomData.update(DataComponents.CUSTOM_DATA, stack, tag -> tag.put("pottery", painted.save()));
         work.setChanged();
         undoInk.set(history.isEmpty() ? 0 : inkFor(history.getLast().previous()) + 2);

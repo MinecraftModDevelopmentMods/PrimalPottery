@@ -36,7 +36,7 @@ public final class PotteryItemMesh {
         Mesh vessel;
         if (raw) {
             vessel = new Mesh();
-            vessel.vessel(0, 0, 0, discs, Mesh.Texture.CLAY);
+            vessel.vessel(0, 0, 0, pottery, Mesh.Texture.CLAY);
             vessel.fitSprite();
         } else {
             vessel = Mesh.firedVessel(0, 0, 0, pottery);

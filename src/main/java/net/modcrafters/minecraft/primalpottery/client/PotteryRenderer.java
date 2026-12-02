@@ -78,7 +78,7 @@ public final class PotteryRenderer implements BlockEntityRenderer<PotteryBlockEn
         state.displayed = null;
         for (int i = 0; i < state.slots.length; i++) {
             var stack = blockEntity.displayed(i);
-            if (stack.isEmpty() || state.slots[i] == null) continue;
+            if (stack.isEmpty() || PotteryBlockEntity.servingDish(state.slots, i) == null) continue;
             if (state.displayed == null) state.displayed = new net.minecraft.client.renderer.item.ItemStackRenderState[state.slots.length];
             var item = new net.minecraft.client.renderer.item.ItemStackRenderState();
             items.updateForTopItem(item, stack, net.minecraft.world.item.ItemDisplayContext.FIXED, blockEntity.getLevel(), null, i);
@@ -146,7 +146,7 @@ public final class PotteryRenderer implements BlockEntityRenderer<PotteryBlockEn
             for (int i = 0; i < state.displayed.length; i++) {
                 if (state.displayed[i] == null) continue;
                 poseStack.pushPose();
-                positionDisplay(poseStack, i, state.slots[i]);
+                positionDisplay(poseStack, i, PotteryBlockEntity.servingDish(state.slots, i));
                 state.displayed[i].submit(poseStack, collector, state.lightCoords, OverlayTexture.NO_OVERLAY, 0);
                 poseStack.popPose();
             }
@@ -215,9 +215,10 @@ public final class PotteryRenderer implements BlockEntityRenderer<PotteryBlockEn
         }
         for (int i = 0; i < slots.length; i++) {
             var stack = blockEntity.displayed(i);
-            if (stack.isEmpty() || slots[i] == null) continue;
+            var dish = PotteryBlockEntity.servingDish(slots, i);
+            if (stack.isEmpty() || dish == null) continue;
             poseStack.pushPose();
-            positionDisplay(poseStack, i, slots[i]);
+            positionDisplay(poseStack, i, dish);
             net.minecraft.client.Minecraft.getInstance().getItemRenderer().renderStatic(stack,
                     net.minecraft.world.item.ItemDisplayContext.FIXED, light, OverlayTexture.NO_OVERLAY, poseStack, buffers, blockEntity.getLevel(), i);
             poseStack.popPose();
@@ -243,10 +244,11 @@ public final class PotteryRenderer implements BlockEntityRenderer<PotteryBlockEn
     *///?}
 
     private static void positionDisplay(PoseStack pose, int slot, Pottery pottery) {
-        var center = PotteryBlockEntity.box(slot).getCenter();
-        float width = (float) (pottery.discs().getFirst().radius() * 1.4
+        var center = PotteryBlockEntity.servingPosition(pottery, slot);
+        float width = pottery.isPlatter() ? (float) (pottery.widestRadius() * 0.46)
+                : (float) (pottery.discs().getFirst().radius() * 1.4
                 * (slot >= PotteryBlockEntity.CORNERS ? PotteryBlockEntity.PLATE_SCALE : 1));
-        pose.translate(center.x * 32, pottery.height() + 0.06 + width / 32, center.z * 32);
+        pose.translate(center.x * 32, center.y * 32 + 0.06 + width / 32, center.z * 32);
         //? if >=26.1 {
         pose.rotateDegrees(com.mojang.math.Axis.XP, -90);
         //?} else
@@ -420,8 +422,8 @@ public final class PotteryRenderer implements BlockEntityRenderer<PotteryBlockEn
 
         PlacedPot(Pottery pottery, double x, double z, double width) {
             vessel = Mesh.placedVessel(x, z, pottery, width);
-            if (!FacePaint.EMPTY.equals(pottery.paint()) && (pottery.isPlate() || !pottery.hasFlowerPaint())) {
-                paint = FlowerPaint.overlay(vessel, x, 0, z, pottery);
+            if (!FacePaint.EMPTY.equals(pottery.paint())) {
+                paint = PotteryPaint.overlay(vessel, x, 0, z, pottery);
                 // Plate paint is generated from the unscaled profile, vessel paint from the mesh.
                 if (pottery.isPlate() && width != 1) paint.scaleWidth(x, z, width);
                 tile = PaintAtlas.acquire(pottery.paint());

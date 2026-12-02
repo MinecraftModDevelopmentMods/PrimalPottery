@@ -57,9 +57,9 @@ public final class PotteryPreview {
 
     static Placement placement(Pottery pottery) {
         Mesh pot = new Mesh();
-        pot.vessel(0, 0, 0, pottery.discs(), Mesh.Texture.FIRED_CLAY);
+        pot.vessel(0, 0, 0, pottery, Mesh.Texture.FIRED_CLAY);
         pot.fitSprite();
-        if (pottery.isPlate()) {
+        if (pottery.isPlate() && pottery.size() == Pottery.Size.SMALL) {
             double offset = 32.0 / 3;
             pot.scaleWidth(0, 0, net.modcrafters.minecraft.primalpottery.block.PotteryBlockEntity.PLATE_SCALE);
             return new Placement(pot, List.of(new Vec3(0, 0, -offset), new Vec3(offset, 0, 0),

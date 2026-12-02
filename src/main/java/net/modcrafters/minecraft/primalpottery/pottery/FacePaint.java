@@ -11,16 +11,16 @@ public record FacePaint(String pixels) {
     public static final FacePaint EMPTY = new FacePaint(".".repeat(CELLS));
     private static final String FLOWER_INKS = "ipygtsl";
     private static final int[] FLOWER_RGB = {0xFFF1CA, 0xEAC89A, 0xF4C04D, 0xCA8338, 0x467D68, 0x62927A, 0x83A979};
-    public static final FacePaint FLOWER = flower();
 
     public static FacePaint read(String pixels) {
+        if ("flower".equals(pixels)) return readLegacyFlower();
         if (pixels.length() != CELLS || !pixels.chars().allMatch(c -> c == '.' || c >= 'A' && c < 'A' + COLORS + FLOWER_RGB.length)) {
             return EMPTY;
         }
         return new FacePaint(pixels);
     }
 
-    private static FacePaint flower() {
+    private static FacePaint readLegacyFlower() {
         String rows = String.join("",
                 "................", ".......ii.......", "....pp.ii.pp....", "....pi.ii.ip....",
                 ".....piyyip.....", "...ppiyggyiip...", "...iiiyggyiip...", ".....piyyiip....",
@@ -30,7 +30,7 @@ public record FacePaint(String pixels) {
         for (char c : rows.toCharArray()) {
             pixels.append(c == '.' ? '.' : (char) ('A' + COLORS + FLOWER_INKS.indexOf(c)));
         }
-        return read(pixels.toString());
+        return new FacePaint(pixels.toString());
     }
 
     public int color(int cell) {

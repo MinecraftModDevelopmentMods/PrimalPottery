@@ -9,6 +9,7 @@ import org.jspecify.annotations.Nullable;
 public final class Pottery {
     public static final int TEMPLATE_WALL = 2;
     public static final int MAX_DISCS = 64;
+    private static final double MIN_PLATE_RADIUS = Size.SMALL.radius() * 0.8;
     public enum Size {
         SMALL(16, 1000, 16), LARGE(32, 4000, 4);
 
@@ -43,27 +44,33 @@ public final class Pottery {
     private static final double CAVITY_AREA_FACTOR = 2 * Math.sqrt(2);
     private final List<PotteryDisc> discs;
     private final FacePaint paint;
+    private final boolean plate;
+    private final double height;
+    private final double widestRadius;
 
     public Pottery(List<PotteryDisc> discs) {
         this(Size.SMALL, discs);
     }
 
     public Pottery(Size size, List<PotteryDisc> discs) {
-        this(size, discs, false);
-    }
-
-    public Pottery(Size size, List<PotteryDisc> discs, boolean flowerPaint) {
-        this(size, discs, flowerPaint ? FacePaint.FLOWER : FacePaint.EMPTY);
+        this(size, discs, FacePaint.EMPTY);
     }
 
     public Pottery(Size size, List<PotteryDisc> discs, FacePaint paint) {
+        this(size, discs, paint, true);
+    }
+
+    public Pottery(Size size, List<PotteryDisc> discs, FacePaint paint, boolean allowPlatter) {
         this.size = size;
         this.discs = List.copyOf(discs);
         this.paint = paint;
+        this.height = this.discs.stream().mapToDouble(PotteryDisc::height).sum();
+        this.widestRadius = this.discs.stream().mapToDouble(PotteryDisc::radius).max().orElse(0);
+        this.plate = (size == Size.SMALL || allowPlatter) && hasPlateShape() && widestRadius() >= size.radius() * 0.8;
     }
 
-    public boolean hasFlowerPaint() {
-        return FacePaint.FLOWER.equals(this.paint);
+    public Pottery withPaint(FacePaint paint) {
+        return new Pottery(size, discs, paint, isPlatter());
     }
 
     public FacePaint paint() {
@@ -126,13 +133,33 @@ public final class Pottery {
         return key.toString();
     }
 
-    /** Three of the 32 model units in a block. Pipes and malformed profiles remain clay failures. */
+    /** Includes both single-serving plates and large serving platters. */
     public boolean isPlate() {
-        if (size != Size.SMALL || height() > 3 || !validProfile(discs)) return false;
+        return plate;
+    }
+
+    public boolean isPlatter() {
+        return plate && size == Size.LARGE;
+    }
+
+    public double widestRadius() {
+        return widestRadius;
+    }
+
+    private boolean hasPlateShape() {
+        if (height() > size.units * 3.0 / 16 || !validProfile(size, discs)) return false;
         for (PotteryDisc disc : discs) {
             if (disc.radius() - disc.innerRadius() < 0.5) return false;
         }
         return discs.getLast().innerRadius() == 0;
+    }
+
+    /** Edge slots identify plates in saves from before the minimum radius. */
+    public Pottery fitSavedPlate() {
+        if (size != Size.SMALL || !hasPlateShape() || widestRadius() >= MIN_PLATE_RADIUS) return this;
+        double width = widestRadius();
+        return new Pottery(size, discs.stream().map(d -> new PotteryDisc(d.height(),
+                d.radius() / width * MIN_PLATE_RADIUS, d.innerRadius() / width * MIN_PLATE_RADIUS)).toList(), paint);
     }
 
     public int paintColumns() {
@@ -159,7 +186,7 @@ public final class Pottery {
             }
             maxRadius = Math.max(maxRadius, disc.radius());
         }
-        if (rim >= 0 && this.discs.get(rim).innerRadius() == 0 && isPlate()) return new Info(PotteryType.PLATE, 0);
+        if (isPlate()) return new Info(isPlatter() ? PotteryType.PLATTER : PotteryType.PLATE, 0);
         if (rim < 0 || this.discs.get(rim).innerRadius() == 0) {
             return new Info(PotteryType.LUMP, 0);
         }
@@ -172,7 +199,7 @@ public final class Pottery {
                 if (disc.radius() == 0) {
                     break;
                 }
-                PotteryType type = isPlate() ? PotteryType.PLATE : vesselType(openingRadius, maxRadius);
+                PotteryType type = vesselType(openingRadius, maxRadius);
                 double hollow = PotteryProfile.volume(PotteryProfile.cavity(this.discs));
                 return new Info(type, this.size.capacity(hollow));
             }
@@ -196,6 +223,7 @@ public final class Pottery {
 
     /** The rim a lid can cover, or null when the profile has no open mouth. */
     public @Nullable Cover cover() {
+        if (isPlate()) return null;
         int rim = this.rimIndex();
         if (rim < 0) {
             return null;
@@ -264,13 +292,12 @@ public final class Pottery {
             list.add(discTag);
         }
         tag.put("discs", list);
-        if (this.hasFlowerPaint()) {
-            tag.putString("paint", "flower");
-        } else if (!FacePaint.EMPTY.equals(this.paint)) {
+        if (!FacePaint.EMPTY.equals(this.paint)) {
             tag.putString("paint", this.paint.pixels());
         }
         if (this.size == Size.LARGE) {
             tag.putBoolean("large", true);
+            if (isPlatter()) tag.putBoolean("platter", true);
         }
         return tag;
     }
@@ -298,7 +325,9 @@ public final class Pottery {
             discs.add(new PotteryDisc(Nbt.getDouble(discTag, "height"), radius, inner));
         }
         String paint = Nbt.getString(tag, "paint");
-        return validProfile(size, discs) ? new Pottery(size, discs, "flower".equals(paint) ? FacePaint.FLOWER : FacePaint.read(paint)) : null;
+        // Wide, shallow large vessels made before platters retain their capacity and fitted lid.
+        return validProfile(size, discs) ? new Pottery(size, discs, FacePaint.read(paint),
+                Nbt.getBoolean(tag, "platter")) : null;
     }
 
     /** The pot a wheel forms: the installed template, or the plain vase when none is installed. */
@@ -342,10 +371,6 @@ public final class Pottery {
     }
 
     public double height() {
-        double height = 0;
-        for (PotteryDisc disc : this.discs) {
-            height += disc.height();
-        }
         return height;
     }
 

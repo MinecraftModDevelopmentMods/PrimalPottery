@@ -131,7 +131,7 @@ public class PotteryItem extends BlockItem {
         if (planter != null) {
             planter.save(tag);
         }
-        if (lid) {
+        if (lid && !pottery.isPlate()) {
             tag.putBoolean("lid", true);
         }
         if (dye != null && !dye.isEmpty()) {
@@ -149,8 +149,10 @@ public class PotteryItem extends BlockItem {
     }
 
     public static void setContents(ItemStack stack, VesselContents contents) {
-        CustomData.update(DataComponents.CUSTOM_DATA, stack, contents::write);
-        stack.set(DataComponents.MAX_STACK_SIZE, contents.isEmpty() ? read(stack).size().emptyStackLimit : 1);
+        Pottery profile = read(stack);
+        VesselContents stored = contents.limitedTo(profile);
+        CustomData.update(DataComponents.CUSTOM_DATA, stack, stored::write);
+        stack.set(DataComponents.MAX_STACK_SIZE, stored.isEmpty() ? profile.size().emptyStackLimit : 1);
     }
 
     // Saved pots predate per-stack limits. Their item default stays at one so filled pots in storage stay single.
@@ -240,7 +242,7 @@ public class PotteryItem extends BlockItem {
 
     public static boolean lid(ItemStack stack) {
         CompoundTag tag = tag(stack);
-        return tag != null && Nbt.getBoolean(tag, "lid");
+        return tag != null && Nbt.getBoolean(tag, "lid") && !read(stack).isPlate();
     }
 
     public static Component fluidName(Fluid fluid) {
@@ -331,6 +333,7 @@ public class PotteryItem extends BlockItem {
     @Override
     public InteractionResult use(Level level, Player player, InteractionHand hand) {
         ItemStack stack = player.getItemInHand(hand);
+        if (read(stack).isPlate()) return InteractionResult.PASS;
         BlockHitResult look = getPlayerPOVHitResult(level, player, ClipContext.Fluid.ANY);
         VesselContents.Facts facts = facts(stack, player, level, look, null, true);
         VesselContents.Choice choice = VesselContents.choose(facts);
@@ -352,6 +355,7 @@ public class PotteryItem extends BlockItem {
     /*@Override
     public InteractionResultHolder<ItemStack> use(Level level, Player player, InteractionHand hand) {
         ItemStack stack = player.getItemInHand(hand);
+        if (read(stack).isPlate()) return InteractionResultHolder.pass(stack);
         BlockHitResult look = getPlayerPOVHitResult(level, player, ClipContext.Fluid.ANY);
         VesselContents.Facts facts = facts(stack, player, level, look, null, true);
         VesselContents.Choice choice = VesselContents.choose(facts);

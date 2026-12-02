@@ -9,6 +9,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import com.mojang.blaze3d.vertex.PoseStack;
 import java.util.ArrayList;
 import java.util.List;
+import net.modcrafters.minecraft.primalpottery.pottery.PlatterSegments;
 import net.modcrafters.minecraft.primalpottery.pottery.Pottery;
 import net.modcrafters.minecraft.primalpottery.pottery.PotteryDisc;
 import org.joml.Vector3f;
@@ -16,11 +17,64 @@ import org.junit.jupiter.api.Test;
 
 class MeshTest {
     @Test
+    void vanillaAppleIconProducesRedPaintAndBareClay() throws java.io.IOException {
+        try (var stream = MeshTest.class.getResourceAsStream("/assets/minecraft/textures/item/apple.png")) {
+            var apple = javax.imageio.ImageIO.read(stream);
+            int[] pixels = new int[256];
+            ItemIconStamp.sampleFrame(pixels, apple::getRGB, 0, 0, apple.getWidth(), apple.getHeight(), -1);
+            var paint = net.modcrafters.minecraft.primalpottery.pottery.FacePaint.read(ItemIconStamp.quantize(pixels));
+            assertEquals(-1, paint.color(0));
+            assertTrue(paint.pixels().chars().filter(c -> c == 'A' + net.minecraft.world.item.DyeColor.RED.getId()).count() > 20);
+        }
+    }
+
+    @Test
+    void stampSamplesTheSpriteFrameAndTintInPaintingTableOrder() {
+        int[] pixels = new int[256];
+        var sheet = new java.awt.image.BufferedImage(32, 64, java.awt.image.BufferedImage.TYPE_INT_ARGB);
+        sheet.setRGB(31, 33, -1);
+        int tint = 0xff000000 | net.modcrafters.minecraft.primalpottery.pottery.FacePaint.rgb(11);
+        ItemIconStamp.sampleFrame(pixels, sheet::getRGB, 0, 32, 32, 32, tint);
+        assertEquals(".".repeat(15) + "L" + ".".repeat(240), ItemIconStamp.quantize(pixels));
+        assertEquals(tint, ItemIconStamp.composite(tint, 0, -1));
+        assertEquals(0xff80007f, ItemIconStamp.composite(0xff0000ff, 0x80ff0000, -1));
+        assertTrue(ItemIconStamp.spriteVertex(net.minecraft.core.Direction.SOUTH, 1, 1, 8.5f/16));
+        assertFalse(ItemIconStamp.spriteVertex(net.minecraft.core.Direction.SOUTH, 1, 1, 1));
+    }
+
+    @Test
+    void platterMarksStayOnTheLipAtTheSixServingBoundariesAndSampleOnlyClay() {
+        for (double inner : new double[]{0, 12, 15.5}) {
+            var platter = new Pottery(Pottery.Size.LARGE, List.of(new PotteryDisc(3, 16, inner), new PotteryDisc(1, 12)));
+            var body = new Mesh();
+            body.vessel(0, 0, 0, platter.discs(), Mesh.Texture.FIRED_CLAY);
+            var quads = Mesh.placedVessel(0, 0, platter, 1).quads();
+            var marks = quads.subList(body.quads().size(), quads.size());
+            int[] facets = new int[6];
+            for (var q : marks) {
+                assertTrue(q.ny > 0.9);
+                for (int i = 0; i < 4; i++) {
+                    double angle = Math.atan2(q.z[i], q.x[i]);
+                    double radial = Math.hypot(q.x[i], q.z[i]) * Math.cos(Math.IEEEremainder(angle, Math.PI / 4)) / Math.cos(Math.PI / 8);
+                    assertTrue(radial >= Math.max(inner, 16 * 0.77) && radial < 16);
+                    assertTrue(q.y[i] >= platter.height() && q.y[i] < platter.height() + 0.1);
+                    assertTrue(q.u[i] >= 0 && q.u[i] <= 16 && q.v[i] >= 0 && q.v[i] <= 16);
+                }
+                double peak = Math.atan2(q.z[2], q.x[2]);
+                int left = PlatterSegments.at(Math.cos(peak - 0.01), Math.sin(peak - 0.01));
+                int right = PlatterSegments.at(Math.cos(peak + 0.01), Math.sin(peak + 0.01));
+                assertEquals((left + 1) % 6, right);
+                facets[right]++;
+            }
+            for (int count : facets) assertEquals(4, count);
+        }
+    }
+
+    @Test
     void firedMeshCacheReusesEqualProfilesAndKeepsFinishesAndPositionsSeparate() {
         Pottery jug = Pottery.jug();
         Mesh plain = Mesh.firedVessel(0, 0, 0, jug);
         assertSame(plain, Mesh.firedVessel(0, 0, 0, Pottery.load(jug.save())));
-        assertNotSame(plain, Mesh.firedVessel(0, 0, 0, new Pottery(jug.size(), jug.discs(), true)));
         assertNotSame(plain, Mesh.firedVessel(8, 0, 0, jug));
         var custom = new Pottery(jug.size(), jug.discs(), jug.paint().with(48, 3));
         assertSame(plain, Mesh.placedVessel(0, 0, custom, 1));
@@ -39,7 +93,7 @@ class MeshTest {
         var plate = new Pottery(List.of(new PotteryDisc(2, 8, 6), new PotteryDisc(1, 7, 0)));
         assertEquals(4, plate.paintColumns());
         assertEquals(16, new Pottery(List.of(new PotteryDisc(4, 8, 0))).paintColumns());
-        var faces = FlowerPaint.overlay(new Mesh(), 0, 0, 0, plate).quads();
+        var faces = PotteryPaint.overlay(new Mesh(), 0, 0, 0, plate).quads();
         for (int col = 0; col < 4; col++) {
             float v = col + 0.5F;
             var sector = faces.stream().filter(q -> q.v[0] == v).toList();
@@ -51,24 +105,22 @@ class MeshTest {
         var ink = plate.paint().with(0, 4).with(63, 9);
         var painted = new Pottery(plate.size(), plate.discs(), ink);
         var pixels = new Mesh();
-        FlowerPaint.apply(pixels, 0, 0, 0, painted);
+        PotteryPaint.apply(pixels, 0, 0, 0, painted);
         assertEquals(8, pixels.quads().stream().filter(q -> q.x[0] == 0 && q.z[0] == 0).count());
         assertEquals(16, pixels.quads().size());
     }
 
     @Test
-    void flowerWrapsEachExteriorFaceOnceAcrossTheMiddleOfTheVessel() {
+    void customPaintWrapsEachExteriorFaceOnceAcrossTheMiddleOfTheVessel() {
         var plain = Pottery.jug();
-        var painted = new Pottery(plain.size(), plain.discs(), true);
-        assertTrue(Mesh.firedVessel(8, 0, 24, Pottery.load(plain.save())).quads().stream()
-                .noneMatch(quad -> quad.texture == Mesh.Texture.FLOWER_PAINT));
-        var mesh = Mesh.firedVessel(8, 0, 24, Pottery.load(painted.save()));
+        var painted = plain.withPaint(plain.paint().with(120, 3));
+        var mesh = Mesh.placedVessel(8, 24, painted, 1);
+        assertTrue(mesh.quads().stream().noneMatch(quad -> quad.texture == Mesh.Texture.PIGMENT));
+        assertTrue(Mesh.firedVessel(8, 0, 24, painted).quads().stream()
+                .anyMatch(quad -> quad.texture == Mesh.Texture.PIGMENT));
         int faces = 0;
         double middle = painted.height() * 0.48;
-        for (var quad : mesh.quads()) {
-            if (quad.texture != Mesh.Texture.FLOWER_PAINT) {
-                continue;
-            }
+        for (var quad : PotteryPaint.overlay(mesh, 8, 0, 24, painted).quads()) {
             assertTrue(quad.nx * (quad.x[0] - 8) + quad.nz * (quad.z[0] - 24) > 0);
             assertTrue(quad.v[3] < quad.v[0]);
             assertEquals(0F, quad.u[0]);

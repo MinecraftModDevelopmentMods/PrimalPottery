@@ -1,13 +1,16 @@
 package net.modcrafters.minecraft.primalpottery.block;
 
+import net.minecraft.client.Minecraft;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
+import net.minecraft.core.component.DataComponents;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResult;
 import net.minecraft.world.entity.item.ItemEntity;
+import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.BlockItem;
@@ -30,6 +33,7 @@ import net.minecraft.world.phys.shapes.Shapes;
 import net.minecraft.world.phys.shapes.VoxelShape;
 import net.modcrafters.minecraft.primalpottery.client.PotteryScreen;
 import net.modcrafters.minecraft.primalpottery.item.PotteryItem;
+import net.modcrafters.minecraft.primalpottery.mixin.MinecraftUseDelayAccessor;
 import net.modcrafters.minecraft.primalpottery.pottery.PartHits;
 import net.modcrafters.minecraft.primalpottery.pottery.Placement;
 import net.modcrafters.minecraft.primalpottery.pottery.Pottery;
@@ -145,14 +149,15 @@ public class PotteryBlock extends Block implements EntityBlock {
     public InteractionResult useItemOn(
             ItemStack stack, BlockState state, Level level, BlockPos pos, Player player, InteractionHand hand, BlockHitResult hit
     ) {
-        return interact(level, pos, player, stack, hit);
+        return interact(level, pos, player, hand, stack, hit);
     }
     //?} else {
     /*@Override
     public net.minecraft.world.ItemInteractionResult useItemOn(
             ItemStack stack, BlockState state, Level level, BlockPos pos, Player player, InteractionHand hand, BlockHitResult hit
     ) {
-        InteractionResult result = interact(level, pos, player, stack, hit);
+        InteractionResult result = interact(level, pos, player, hand, stack, hit);
+        if (result == InteractionResult.CONSUME) return net.minecraft.world.ItemInteractionResult.CONSUME;
         if (result == InteractionResult.FAIL) {
             return net.minecraft.world.ItemInteractionResult.FAIL;
         }
@@ -168,7 +173,7 @@ public class PotteryBlock extends Block implements EntityBlock {
 
     @Override
     public InteractionResult useWithoutItem(BlockState state, Level level, BlockPos pos, Player player, BlockHitResult hit) {
-        return interact(level, pos, player, ItemStack.EMPTY, hit);
+        return interact(level, pos, player, InteractionHand.MAIN_HAND, ItemStack.EMPTY, hit);
     }
 
     public static InteractionResult tryPlace(
@@ -194,29 +199,92 @@ public class PotteryBlock extends Block implements EntityBlock {
         return InteractionResult.SUCCESS;
     }
 
-    private static InteractionResult interact(Level level, BlockPos pos, Player player, ItemStack stack, BlockHitResult hit) {
+    // Sneaking with either hand occupied normally bypasses the block's interaction.
+    public static InteractionResult sneakPickupPlate(Player player, Level level, InteractionHand hand, BlockHitResult hit) {
+        if (player.isShiftKeyDown() && !player.isSpectator()
+                && level.getBlockEntity(hit.getBlockPos()) instanceof PotteryBlockEntity pottery) {
+            int part = pottery.hitSlot(hit);
+            Pottery pot = pottery.get(part);
+            if (pot != null && pot.isPlate()) {
+                return sneakPickupPlate(player, hand, pottery, part, pot, pottery.hitServing(hit));
+            }
+        }
+        return InteractionResult.PASS;
+    }
+
+    private static InteractionResult sneakPickupPlate(Player player, InteractionHand hand, PotteryBlockEntity pottery, int part, Pottery plate, int serving) {
+        ItemStack shown = pottery.displayed(serving);
+        if (shown.isEmpty() && pottery.hasServings(part)) return InteractionResult.CONSUME;
+        if (shown.isEmpty() && (hand != InteractionHand.MAIN_HAND || !player.getMainHandItem().isEmpty())) {
+            return InteractionResult.PASS;
+        }
+        if (player.level().isClientSide()) {
+            // Held use repeats at zero. A fresh press resets the delay even if it is negative.
+            ((MinecraftUseDelayAccessor) Minecraft.getInstance()).primalpottery$setUseDelay(-1);
+        } else if (shown.isEmpty()) {
+            ItemStack picked = PotteryItem.stack(plate, pottery.contents(part), pottery.lid(part), pottery.dye(part), pottery.planter(part));
+            pottery.take(part);
+            player.setItemInHand(hand, picked);
+        } else {
+            pottery.setDisplayed(serving, ItemStack.EMPTY);
+            stowPlateItem(player, shown);
+        }
+        return InteractionResult.SUCCESS;
+    }
+
+    private static void stowPlateItem(Player player, ItemStack shown) {
+        Inventory inventory = player.getInventory();
+        if (player.getMainHandItem().isEmpty() && inventory.getSlotWithRemainingSpace(shown) < 0) {
+            // Keep the selected hand free to take the plate on the next press.
+            //? if >=26.1 {
+            int selected = inventory.getSelectedSlot();
+            //?} else
+            //int selected = inventory.selected;
+            for (int slot = 0; slot < Inventory.INVENTORY_SIZE; slot++) {
+                if (slot != selected && inventory.getItem(slot).isEmpty()) {
+                    inventory.setItem(slot, shown);
+                    return;
+                }
+            }
+        }
+        //? if >=26.1 {
+        inventory.placeItemBackInInventory(shown, net.minecraft.util.Prediction.SERVER_ONLY);
+        //?} else
+        //inventory.placeItemBackInInventory(shown);
+    }
+
+    private static InteractionResult interact(Level level, BlockPos pos, Player player, InteractionHand hand, ItemStack stack, BlockHitResult hit) {
         if (!(level.getBlockEntity(pos) instanceof PotteryBlockEntity pottery)) {
             return InteractionResult.PASS;
         }
         int part = pottery.hitSlot(hit);
         Pottery pot = pottery.get(part);
-        if (pot != null && pot.isPlate() && !player.isShiftKeyDown()) {
-            if (stack.isEmpty() && player.getMainHandItem().isEmpty() && pottery.displayed(part).isEmpty()
-                    && !(player.getOffhandItem().getItem() instanceof BlockItem)) stack = player.getOffhandItem();
-            ItemStack shown = pottery.displayed(part);
-            if (stack.isEmpty() && !shown.isEmpty()) {
-                if (!level.isClientSide()) {
-                    pottery.setDisplayed(part, ItemStack.EMPTY);
-                    if (!player.addItem(shown)) popResource(level, pos, shown);
+        if (pot != null && pot.isPlate()) {
+            boolean sneak = player.isShiftKeyDown();
+            int serving = pottery.hitServing(hit);
+            ItemStack shown = pottery.displayed(serving);
+            if (sneak) {
+                InteractionResult pickup = sneakPickupPlate(player, hand, pottery, part, pot, serving);
+                if (pickup.consumesAction() || stack.isEmpty()) return pickup;
+            } else {
+                if (!shown.isEmpty() && stack.isEmpty() && player.getItemInHand(hand).isEmpty()) {
+                    if (PlateMeal.tryStart(player, hand, pottery, serving)) return InteractionResult.CONSUME;
+                    if (!level.isClientSide()) {
+                        pottery.setDisplayed(serving, ItemStack.EMPTY);
+                        player.setItemInHand(hand, shown);
+                    }
+                    return InteractionResult.SUCCESS;
                 }
-                return InteractionResult.SUCCESS;
-            }
-            if (!stack.isEmpty() && !(stack.getItem() instanceof BlockItem)) {
-                if (shown.isEmpty() && !pottery.lid(part) && !level.isClientSide()) {
-                    pottery.setDisplayed(part, stack);
-                    if (!player.hasInfiniteMaterials()) stack.shrink(1);
+                if (stack.isEmpty() && player.getMainHandItem().isEmpty()
+                        && canDisplay(player.getOffhandItem())) stack = player.getOffhandItem();
+                if (stack.isEmpty()) return InteractionResult.CONSUME;
+                if (canDisplay(stack)) {
+                    if (shown.isEmpty() && !level.isClientSide()) {
+                        pottery.setDisplayed(serving, stack);
+                        if (!player.hasInfiniteMaterials()) stack.shrink(1);
+                    }
+                    return InteractionResult.SUCCESS;
                 }
-                return InteractionResult.SUCCESS;
             }
         }
         if (pot != null && stack.isEmpty() && player.getMainHandItem().isEmpty() && !player.isShiftKeyDown()
@@ -310,6 +378,10 @@ public class PotteryBlock extends Block implements EntityBlock {
         return InteractionResult.PASS;
     }
 
+    private static boolean canDisplay(ItemStack stack) {
+        return stack.has(DataComponents.FOOD) || !(stack.getItem() instanceof BlockItem);
+    }
+
     private static @Nullable Component soilWarning(PotteryBlockEntity pottery, int part, Pottery pot) {
         if (!Planter.fits(pot)) {
             return Component.translatable("message.primalpottery.soil.capacity", Planter.minimumCapacity(pot.size()));
@@ -368,7 +440,8 @@ public class PotteryBlock extends Block implements EntityBlock {
             return Shapes.empty();
         }
         if (pottery.hasLargePot()) {
-            return Shapes.block();
+            Pottery large = pottery.get(0);
+            return large.isPlatter() ? Shapes.create(PotteryBlockEntity.footprint(0, large)) : Shapes.block();
         }
         int mask = 0;
         for (int index = 0; index < PotteryBlockEntity.SLOTS; index++) {

@@ -43,13 +43,13 @@ public final class Placement {
             if (part < 0) {
                 return null;
             }
-            return PotteryBlockEntity.box(part, profile.size()).move(pos);
+            return PotteryBlockEntity.footprint(part, profile).move(pos);
         }
         if (hit.getDirection() != Direction.UP) {
             return null;
         }
         BlockPos above = pos.above();
-        return PotteryBlockEntity.box(PartHits.placementSlot(profile, pos, hit.getLocation(), hit.getDirection()), profile.size()).move(above);
+        return PotteryBlockEntity.footprint(PartHits.placementSlot(profile, pos, hit.getLocation(), hit.getDirection()), profile).move(above);
     }
 
     public static Vec3 reachEnd(Player player) {

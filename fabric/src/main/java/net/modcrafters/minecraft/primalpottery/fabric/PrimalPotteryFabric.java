@@ -4,6 +4,7 @@ import net.fabricmc.api.ModInitializer;
 import net.fabricmc.fabric.api.creativetab.v1.FabricCreativeModeTab;
 import net.fabricmc.fabric.api.event.player.PlayerBlockBreakEvents;
 import net.fabricmc.fabric.api.event.player.PlayerPickItemEvents;
+import net.fabricmc.fabric.api.event.player.UseBlockCallback;
 import net.fabricmc.fabric.api.networking.v1.PayloadTypeRegistry;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking;
 import net.minecraft.core.Registry;
@@ -17,6 +18,8 @@ import net.modcrafters.minecraft.primalpottery.item.ModTab;
 import net.modcrafters.minecraft.primalpottery.particle.ClayFleck;
 import net.modcrafters.minecraft.primalpottery.recipe.ModRecipes;
 import net.modcrafters.minecraft.primalpottery.network.LidPayload;
+import net.modcrafters.minecraft.primalpottery.network.IconStampPayload;
+import net.modcrafters.minecraft.primalpottery.block.PaintingTableBlock;
 import net.modcrafters.minecraft.primalpottery.network.LidSync;
 import net.modcrafters.minecraft.primalpottery.network.PlacedLidPayload;
 import net.modcrafters.minecraft.primalpottery.network.PlacedLidSync;
@@ -42,6 +45,9 @@ public class PrimalPotteryFabric implements ModInitializer {
                         .build()
         );
         PayloadTypeRegistry.serverboundPlay().register(TemplatePayload.TYPE, TemplatePayload.STREAM_CODEC);
+        PayloadTypeRegistry.serverboundPlay().register(IconStampPayload.TYPE, IconStampPayload.STREAM_CODEC);
+        ServerPlayNetworking.registerGlobalReceiver(IconStampPayload.TYPE, (payload, context) ->
+                PaintingTableBlock.applyStamp(context.player(), payload));
         PayloadTypeRegistry.serverboundPlay().register(LidPayload.TYPE, LidPayload.STREAM_CODEC);
         PayloadTypeRegistry.serverboundPlay().register(PlacedLidPayload.TYPE, PlacedLidPayload.STREAM_CODEC);
         ServerPlayNetworking.registerGlobalReceiver(TemplatePayload.TYPE, (payload, context) ->
@@ -50,6 +56,7 @@ public class PrimalPotteryFabric implements ModInitializer {
                 LidSync.apply(context.player(), payload.mainHand(), payload.closed()));
         ServerPlayNetworking.registerGlobalReceiver(PlacedLidPayload.TYPE, (payload, context) ->
                 PlacedLidSync.apply(context.player(), payload.pos(), payload.slot(), payload.closed()));
+        UseBlockCallback.EVENT.register(PotteryBlock::sneakPickupPlate);
         PlayerPickItemEvents.BLOCK.register((player, pos, state, includeData) ->
                 state.is(ModBlocks.POTTERY) ? PotteryBlock.pickFocused(player.level(), pos, player) : null);
         PlayerBlockBreakEvents.BEFORE.register((level, player, pos, state, entity) -> {

@@ -1,10 +1,13 @@
 package net.modcrafters.minecraft.primalpottery.block;
 
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.chat.Component;
+import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.SimpleMenuProvider;
 import net.minecraft.world.InteractionResult;
 import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.item.BlockItem;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.BlockGetter;
 import net.minecraft.world.level.Level;
@@ -17,7 +20,10 @@ import net.minecraft.world.phys.shapes.CollisionContext;
 import net.minecraft.world.phys.shapes.VoxelShape;
 import net.minecraft.world.phys.shapes.Shapes;
 import net.modcrafters.minecraft.primalpottery.item.ModItems;
+import net.modcrafters.minecraft.primalpottery.item.PotteryItem;
 import net.modcrafters.minecraft.primalpottery.menu.PaintingMenu;
+import net.modcrafters.minecraft.primalpottery.network.IconStampPayload;
+import net.modcrafters.minecraft.primalpottery.pottery.FacePaint;
 
 public final class PaintingTableBlock extends Block implements EntityBlock {
     private static final VoxelShape SHAPE = Shapes.or(Block.box(0, 12, 0, 16, 16, 16),
@@ -40,16 +46,51 @@ public final class PaintingTableBlock extends Block implements EntityBlock {
 
     @Override
     public InteractionResult useWithoutItem(BlockState state, Level level, BlockPos pos, Player player, BlockHitResult hit) {
+        if (player.containerMenu != player.inventoryMenu) return InteractionResult.SUCCESS;
+        if (canStamp(player)) {
+            if (level.isClientSide()) net.modcrafters.minecraft.primalpottery.client.ItemIconStamp.send(player, pos);
+            return InteractionResult.SUCCESS;
+        }
         if (!level.isClientSide() && level.getBlockEntity(pos) instanceof PaintingTableEntity table) {
-            var opened = player.openMenu(new SimpleMenuProvider((id, inventory, owner) -> new PaintingMenu(id, inventory, table),
-                    Component.translatable("block.primalpottery.painting_table")));
-            if (opened.isPresent() && player.containerMenu instanceof PaintingMenu menu && menu.containerId == opened.getAsInt()) {
-                ItemStack held = player.getMainHandItem().is(ModItems.POTTERY) ? player.getMainHandItem() : player.getOffhandItem();
-                if (held.is(ModItems.POTTERY)) {
-                    menu.getSlot(0).set(held.split(1));
-                }
-            }
+            openEditor(player, table);
         }
         return InteractionResult.SUCCESS;
+    }
+
+    private static boolean canStamp(Player player) {
+        ItemStack pot = player.getMainHandItem(), icon = player.getOffhandItem();
+        return pot.is(ModItems.POTTERY) && !icon.isEmpty() && !(icon.getItem() instanceof BlockItem)
+                && !PotteryItem.read(pot).isPlate();
+    }
+
+    public static void applyStamp(Player player, IconStampPayload stamp) {
+        BlockPos pos = stamp.pos();
+        Level level = player.level();
+        //? if >=26.1 {
+        boolean inReach = player.isWithinBlockInteractionRange(pos, 0);
+        //?} else
+        //boolean inReach = player.canInteractWithBlock(pos, 0);
+        if (!(player instanceof ServerPlayer server) || player.isSpectator() || !inReach || !level.hasChunkAt(pos)
+                || !level.mayInteract(player, pos) || !canStamp(player) || player.containerMenu != player.inventoryMenu
+                || BuiltInRegistries.ITEM.getId(player.getOffhandItem().getItem()) != stamp.itemId()
+                || !(level.getBlockEntity(pos) instanceof PaintingTableEntity table)) return;
+        if (stamp.pixels().isEmpty()) {
+            openEditor(player, table);
+        } else if (stamp.pixels().length() == FacePaint.CELLS && stamp.pixels().chars()
+                .allMatch(c -> c == '.' || c >= 'A' && c < 'A' + FacePaint.COLORS)) {
+            FacePaint pattern = new FacePaint(stamp.pixels());
+            if (!FacePaint.EMPTY.equals(pattern)) table.stamp(server, pattern);
+        }
+    }
+
+    private static void openEditor(Player player, PaintingTableEntity table) {
+        var opened = player.openMenu(new SimpleMenuProvider((id, inventory, owner) -> new PaintingMenu(id, inventory, table),
+                Component.translatable("block.primalpottery.painting_table")));
+        if (opened.isPresent() && player.containerMenu instanceof PaintingMenu menu && menu.containerId == opened.getAsInt()) {
+            ItemStack held = player.getMainHandItem().is(ModItems.POTTERY) ? player.getMainHandItem() : player.getOffhandItem();
+            if (held.is(ModItems.POTTERY)) {
+                menu.getSlot(0).set(held.split(1));
+            }
+        }
     }
 }

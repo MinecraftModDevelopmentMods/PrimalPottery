@@ -21,6 +21,7 @@ import net.modcrafters.minecraft.primalpottery.item.TemplateItem;
 import net.modcrafters.minecraft.primalpottery.network.TemplateSync;
 import net.modcrafters.minecraft.primalpottery.pottery.Pottery;
 import net.modcrafters.minecraft.primalpottery.pottery.PotteryDisc;
+import net.modcrafters.minecraft.primalpottery.pottery.PotteryType;
 //? if >=26.1
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 //? if >=26.1
@@ -321,10 +322,13 @@ public final class TemplateScreen extends Screen {
         graphics.text(this.font, heightLabel, this.left + 150 - this.font.width(heightLabel) / 2, this.top + 151, 0xFF403C37, false);
         String hint = this.turning || this.overPreview(mouseX, mouseY) ? "turn_hint" : (insideTool ? "hollow_hint" : "shape_hint");
         graphics.text(this.font, label(hint), this.left + 9, this.top + 167, 0xFF403C37, false);
-        Component kind = this.info.type().isVessel() ? this.info.type().shapeName() : Component.literal(this.info.type().label());
+        PotteryType type = this.info.type();
+        Component kind = type.isServingDish() || type.isVessel() ? type.shapeName() : Component.literal(type.label());
         graphics.text(this.font, kind, this.left + 28, this.top + 181, 0xFF403C37, false);
-        Component capacity = Component.translatable("gui.primalpottery.template.volume", this.info.volume());
-        graphics.text(this.font, capacity, this.left + 28, this.top + 192, 0xFF51473D, false);
+        if (!type.isServingDish()) {
+            Component capacity = Component.translatable("gui.primalpottery.template.volume", this.info.volume());
+            graphics.text(this.font, capacity, this.left + 28, this.top + 192, 0xFF51473D, false);
+        }
     }
 
     private boolean overPreview(double x, double y) {
