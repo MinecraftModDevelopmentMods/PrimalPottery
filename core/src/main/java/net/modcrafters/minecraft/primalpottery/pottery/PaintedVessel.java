@@ -6,6 +6,7 @@ import java.util.List;
 public final class PaintedVessel {
     public static final Pottery SAMPLE = Pottery.jug().withPaint(FacePaint.read("flower"));
     public static final int CLAY = -1;
+    static final int PAINT_TEXTURE = -2;
     private static final int SIDES = 8;
     private static final double UNITS = 32;
     private static final double[] X = new double[SIDES + 1];
@@ -34,6 +35,18 @@ public final class PaintedVessel {
         }
     }
 
+    /** Bounds within a stitched paint sheet, in Minecraft's 0..16 sprite coordinates. */
+    public static final class PaintTile {
+        private final double u, v, size;
+
+        public PaintTile(double u, double v, double size) {
+            this.u = u;
+            this.v = v;
+            this.size = size;
+        }
+    }
+
+    private final PaintTile tile;
     private final Pottery pot;
     private final Faces faces;
     private final double paintTop;
@@ -41,24 +54,32 @@ public final class PaintedVessel {
     private final int[] nextPaintRow = new int[FacePaint.SIDE];
 
     public PaintedVessel(Pottery pot, Faces faces) {
+        this(pot, faces, null);
+    }
+
+    public PaintedVessel(Pottery pot, Faces faces, PaintTile tile) {
+        this.tile = tile;
         this.pot = pot;
         this.faces = faces;
         List<PotteryProfile.Station> outside = PotteryProfile.profile(pot.discs(), false);
         double middle = pot.height() * 0.48;
         paintSpan = Math.min(2 * Math.sin(Math.PI / 8) * PotteryProfile.sample(outside, middle), pot.height() * 0.84);
         paintTop = middle + paintSpan / 2;
-        String pixels = pot.paint().pixels();
-        for (int row = FacePaint.SIDE - 1; row >= 0; row--) {
-            int next = row + 1;
-            nextPaintRow[row] = next < FacePaint.SIDE && pixels.regionMatches(row * 16, pixels, next * 16, 16)
-                    ? nextPaintRow[next] : next;
-        }
+        if (tile == null) findMatchingRows(pot.paint().pixels());
         surface(outside, true);
         surface(PotteryProfile.profile(pot.discs(), true), false);
         PotteryDisc lip = pot.discs().get(0);
         PotteryDisc foot = pot.discs().get(pot.discs().size() - 1);
         ring(pot.height(), lip.radius(), lip.innerRadius(), true);
         ring(0, foot.radius(), foot.innerRadius(), false);
+    }
+
+    private void findMatchingRows(String pixels) {
+        for (int row = FacePaint.SIDE - 1; row >= 0; row--) {
+            int next = row + 1;
+            nextPaintRow[row] = next < FacePaint.SIDE && pixels.regionMatches(row * 16, pixels, next * 16, 16)
+                    ? nextPaintRow[next] : next;
+        }
     }
 
     private void surface(List<PotteryProfile.Station> outline, boolean outside) {
@@ -103,15 +124,34 @@ public final class PaintedVessel {
     }
 
     private Vertex paintVertex(int side, double radius, double y, int column) {
-        double t = column / 16.0;
+        return paintVertex(side, radius, y, column, 8, 8);
+    }
+
+    private Vertex tileVertex(int side, double radius, double y, int column) {
+        double u = tile.u + tile.size * column / FacePaint.SIDE;
+        double v = tile.v + tile.size * (paintTop - y) / paintSpan;
+        return paintVertex(side, radius, y, column, u, v);
+    }
+
+    private Vertex paintVertex(int side, double radius, double y, int column, double u, double v) {
+        double t = column / (double) FacePaint.SIDE;
         double x = X[side + 1] + (X[side] - X[side + 1]) * t;
         double z = Z[side + 1] + (Z[side] - Z[side + 1]) * t;
-        return new Vertex(0.5 + x * radius * 1.003, y / UNITS, 0.5 + z * radius * 1.003, 8, 8);
+        return new Vertex(0.5 + x * radius * 1.003, y / UNITS, 0.5 + z * radius * 1.003, u, v);
     }
 
     private void paint(PotteryProfile.Station low, PotteryProfile.Station high, int side) {
         if (paintSpan <= 0 || high.y() <= paintTop - paintSpan || low.y() >= paintTop) return;
         double slope = (high.radius() - low.radius()) / (high.y() - low.y());
+        if (tile != null) {
+            double top = Math.min(high.y(), paintTop);
+            double bottom = Math.max(low.y(), paintTop - paintSpan);
+            double r0 = low.radius() + (bottom - low.y()) * slope;
+            double r1 = low.radius() + (top - low.y()) * slope;
+            faces.quad(tileVertex(side, r0, bottom, 0), tileVertex(side, r0, bottom, 16),
+                    tileVertex(side, r1, top, 16), tileVertex(side, r1, top, 0), PAINT_TEXTURE);
+            return;
+        }
         for (int row = 0; row < FacePaint.SIDE;) {
             int end = nextPaintRow[row];
             double top = Math.min(high.y(), paintTop - row * paintSpan / 16);

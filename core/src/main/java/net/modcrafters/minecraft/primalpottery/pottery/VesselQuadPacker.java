@@ -14,6 +14,9 @@ public abstract class VesselQuadPacker<Q, S> extends BakedVessels<Q> {
         this.stride = stride;
     }
 
+    /** Used by adapters that provide texture tiles for whole paint designs. */
+    protected S paintSheet() { return inks; }
+
     protected abstract float u(S sprite, float pixels);
     protected abstract float v(S sprite, float pixels);
     protected abstract Q quad(int[] data, S sprite, float nx, float ny, float nz);
@@ -26,6 +29,7 @@ public abstract class VesselQuadPacker<Q, S> extends BakedVessels<Q> {
         float length = (float) Math.sqrt(nx * nx + ny * ny + nz * nz);
         int normal = length == 0 ? 0 : pack(nx / length) | pack(ny / length) << 8 | pack(nz / length) << 16;
         S sprite = pigment == PaintedVessel.CLAY ? clay : inks;
+        if (pigment == PaintedVessel.PAINT_TEXTURE) sprite = paintSheet();
         int[] data = new int[stride * 4];
         write(data, 0, a, sprite, normal, pigment);
         write(data, stride, b, sprite, normal, pigment);

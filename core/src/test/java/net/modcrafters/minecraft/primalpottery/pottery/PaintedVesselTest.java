@@ -32,4 +32,21 @@ public class PaintedVesselTest {
         List<Integer> quads = new FaceCounter().model(cylinder.withPaint(FacePaint.read(new String(pixels))));
         assertEquals(8, quads.stream().filter(ink -> ink == 2).count());
     }
+
+    @Test public void texturedPaintUsesOneQuadPerSideOnAStraightWallAndKeepsTheDesignUpright() {
+        Pottery cylinder = new Pottery(Arrays.asList(new PotteryDisc(12, 4, 3), new PotteryDisc(1, 4)));
+        int[] painted = {0};
+        PaintedVessel.Faces inspect = (a, b, c, d, ink) -> {
+            if (ink == PaintedVessel.CLAY) return;
+            assertEquals(PaintedVessel.PAINT_TEXTURE, ink);
+            assertEquals(2, a.u, 0.0001);
+            assertEquals(3, b.u, 0.0001);
+            assertEquals(6, a.v, 0.0001);
+            assertEquals(5, d.v, 0.0001);
+            assertTrue(a.y < d.y);
+            painted[0]++;
+        };
+        new PaintedVessel(cylinder.withPaint(PaintedVessel.SAMPLE.paint()), inspect, new PaintedVessel.PaintTile(2, 5, 1));
+        assertEquals(8, painted[0]);
+    }
 }

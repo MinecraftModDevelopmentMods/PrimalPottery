@@ -16,6 +16,7 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraftforge.api.distmarker.Dist;
 import net.minecraftforge.client.event.ModelEvent;
+import net.minecraftforge.client.event.RegisterTextureAtlasSpriteLoadersEvent;
 import net.minecraftforge.client.model.BakedModelWrapper;
 import net.minecraftforge.client.model.data.ModelData;
 import net.minecraftforge.eventbus.api.SubscribeEvent;
@@ -27,6 +28,7 @@ import net.modcrafters.minecraft.primalpottery.pottery.Pottery;
 @Mod.EventBusSubscriber(modid = "primalpottery", bus = Mod.EventBusSubscriber.Bus.MOD, value = Dist.CLIENT)
 public final class PotteryModel extends BakedModelWrapper<BakedModel> {
     private static final ResourceLocation INKS = new ResourceLocation("primalpottery", "block/pottery_inks");
+    private static final ResourceLocation PAINT_SHEET = new ResourceLocation("primalpottery", "block/paint_sheet");
     private final PotteryQuads bakery;
     private final List<BakedQuad> item;
     private final ItemOverrides overrides = new ItemOverrides() {
@@ -41,13 +43,21 @@ public final class PotteryModel extends BakedModelWrapper<BakedModel> {
         this.item = item;
     }
 
-    @SubscribeEvent public static void register(ModelEvent.RegisterAdditional event) { event.register(INKS); }
+    @SubscribeEvent public static void register(ModelEvent.RegisterAdditional event) {
+        event.register(INKS);
+        event.register(PAINT_SHEET);
+    }
+
+    @SubscribeEvent public static void registerPaintSheet(RegisterTextureAtlasSpriteLoadersEvent event) {
+        event.register("paint_sheet", new PaintSheet.Loader());
+    }
 
     @SubscribeEvent public static void bake(ModelEvent.ModifyBakingResult event) {
         var inks = event.getModels().get(INKS).getParticleIcon();
+        var sheet = event.getModels().get(PAINT_SHEET).getParticleIcon();
         event.getModels().replaceAll((key, base) -> {
             if (!key.getNamespace().equals("primalpottery") || !key.getPath().equals("pottery")) return base;
-            var bakery = new PotteryQuads(base.getParticleIcon(), inks);
+            var bakery = new PotteryQuads(base.getParticleIcon(), inks, sheet);
             return new PotteryModel(base, bakery, bakery.model(PaintedVessel.SAMPLE));
         });
     }

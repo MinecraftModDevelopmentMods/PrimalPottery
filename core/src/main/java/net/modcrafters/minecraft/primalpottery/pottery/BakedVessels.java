@@ -30,7 +30,7 @@ public abstract class BakedVessels<Q> {
         List<Q> cached = models.get(key);
         if (cached != null) return cached;
         List<Q> faces = new ArrayList<>();
-        new PaintedVessel(pot, (a, b, c, d, ink) -> faces.add(bake(a, b, c, d, ink)));
+        new PaintedVessel(pot, (a, b, c, d, ink) -> faces.add(bake(a, b, c, d, ink)), paintTile(pot.paint()));
         List<Q> model = Collections.unmodifiableList(faces);
         if (model.size() > MAX_QUADS) return model;
         Iterator<List<Q>> oldest = models.values().iterator();
@@ -43,6 +43,8 @@ public abstract class BakedVessels<Q> {
         models.put(key, model);
         return model;
     }
+
+    protected PaintedVessel.PaintTile paintTile(FacePaint paint) { return null; }
 
     protected abstract Q bake(PaintedVessel.Vertex a, PaintedVessel.Vertex b, PaintedVessel.Vertex c,
                               PaintedVessel.Vertex d, int pigment);

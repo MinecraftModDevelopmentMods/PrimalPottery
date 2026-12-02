@@ -52,6 +52,7 @@ processResources {
     filesMatching('mcmod.info') { expand(version: project.version) }
     from('../../src/main/resources') { include 'assets/primalpottery/textures/block/fired_clay.png' }
     from('../../forge/src/main/resources') {
-        include 'assets/primalpottery/models/**', 'assets/primalpottery/textures/block/pottery_inks.png'
+        include 'assets/primalpottery/models/block/pottery.json', 'assets/primalpottery/models/item/pottery.json',
+                'assets/primalpottery/textures/block/pottery_inks.png'
     }
 }
