@@ -1,30 +1,17 @@
 package net.modcrafters.minecraft.primalpottery.client;
 
-import net.modcrafters.minecraft.primalpottery.pottery.PaintColors;
 import net.modcrafters.minecraft.primalpottery.pottery.Pottery;
 import net.modcrafters.minecraft.primalpottery.pottery.PotteryProfile;
-import net.modcrafters.minecraft.primalpottery.pottery.FacePaint;
 
 /** Maps one square of slip decoration across the throwing rings of each exterior face. */
 final class PotteryPaint {
     private PotteryPaint() {
     }
 
-    static void apply(Mesh vessel, double x, double base, double z, Pottery pottery) {
-        if (pottery.isPlate()) {
-            PlatePaint.build(vessel, x, base, z, pottery, false);
-            return;
-        }
-        Mesh overlay = overlay(vessel, x, base, z, pottery);
-        for (Mesh.Quad face : overlay.quads()) {
-            paintRows(vessel, face, pottery.paint());
-        }
-    }
-
     static Mesh overlay(Mesh vessel, double x, double base, double z, Pottery pottery) {
         Mesh overlay = new Mesh();
         if (pottery.isPlate()) {
-            PlatePaint.build(overlay, x, base, z, pottery, true);
+            PlatePaint.build(overlay, x, base, z, pottery);
             return overlay;
         }
         var wall = PotteryProfile.profile(pottery.discs(), false);
@@ -65,43 +52,6 @@ final class PotteryPaint {
             overlay.quads().add(paint);
         }
         return overlay;
-    }
-
-    private static void paintRows(Mesh mesh, Mesh.Quad face, FacePaint pattern) {
-        for (int row = Math.max(0, (int) Math.floor(face.v[3])); row < Math.min(16, Math.ceil(face.v[0])); row++) {
-            double top = Math.max(row, face.v[3]);
-            double bottom = Math.min(row + 1, face.v[0]);
-            for (int x = 0; x < FacePaint.SIDE;) {
-                int start = x++;
-                int color = pattern.color(row * FacePaint.SIDE + start);
-                while (x < FacePaint.SIDE && pattern.color(row * FacePaint.SIDE + x) == color) {
-                    x++;
-                }
-                if (color == FacePaint.ERASE) {
-                    continue;
-                }
-                Mesh.Quad strip = new Mesh.Quad(face.nx, face.ny, face.nz, Mesh.Texture.PIGMENT);
-                strip.pigment = PaintColors.rgb(color);
-                strip.cornerNormals = new float[12];
-                for (int v = 0; v < 4; v++) {
-                    float u = (v == 0 || v == 3 ? start : x) / 16F;
-                    float t = (float) ((face.v[0] - (v < 2 ? bottom : top)) / (face.v[0] - face.v[3]));
-                    strip.x[v] = sample(face.x, u, t);
-                    strip.y[v] = sample(face.y, u, t);
-                    strip.z[v] = sample(face.z, u, t);
-                    for (int a = 0; a < 3; a++) {
-                        float[] n = face.cornerNormals;
-                        strip.cornerNormals[3 * v + a] = lerp(lerp(n[a], n[a+3], u), lerp(n[a+9], n[a+6], u), t);
-                    }
-                    strip.u[v] = strip.v[v] = 8;
-                }
-                mesh.quads().add(strip);
-            }
-        }
-    }
-
-    private static float sample(float[] values, float u, float t) {
-        return lerp(lerp(values[0], values[1], u), lerp(values[3], values[2], u), t);
     }
 
     private static float lerp(float a, float b, float t) {

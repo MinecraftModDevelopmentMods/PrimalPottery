@@ -57,6 +57,7 @@ public final class PotterySpecialRenderer implements SpecialModelRenderer<Potter
                 RenderTypes.entityCutoutCull(Sprites.blocks()),
                 (pose, buffer) -> Sprites.draw(prepared.vessel(), prepared.lid(), buffer, pose, light, prepared.texture(), prepared.color())
         );
+        if (prepared.paint() != null) prepared.paint().submit(poseStack, collector, light);
         drawFluid(drawn, poseStack, collector, light);
         poseStack.popPose();
     }

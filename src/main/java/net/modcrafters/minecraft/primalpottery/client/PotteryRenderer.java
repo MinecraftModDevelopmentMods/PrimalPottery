@@ -450,9 +450,7 @@ public final class PotteryRenderer implements BlockEntityRenderer<PotteryBlockEn
         PlacedPot(Pottery pottery, double x, double z, double width) {
             vessel = Mesh.placedVessel(x, z, pottery, width);
             if (!FacePaint.EMPTY.equals(pottery.paint())) {
-                paint = PotteryPaint.overlay(vessel, x, 0, z, pottery);
-                // Plate paint is generated from the unscaled profile, vessel paint from the mesh.
-                if (pottery.isPlate() && width != 1) paint.scaleWidth(x, z, width);
+                paint = vessel.paintSurface(x, 0, z, pottery, width);
                 tile = PaintAtlas.acquire(pottery.paint());
             }
         }

@@ -4,6 +4,7 @@ import net.modcrafters.minecraft.primalpottery.pottery.PaintColors;
 import java.lang.ref.ReferenceQueue;
 import java.lang.ref.WeakReference;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.WeakHashMap;
 import net.minecraft.client.Minecraft;
@@ -20,6 +21,15 @@ public final class PaintAtlas {
     private static final List<Page> pages = new ArrayList<>();
     private static final WeakHashMap<FacePaint, TileRef> patterns = new WeakHashMap<>();
     private static ReferenceQueue<Tile> unused = new ReferenceQueue<>();
+
+    // Items and editor previews are transient. Keep recent designs warm between frames.
+    private static final LinkedHashMap<FacePaint, Tile> displayed = new LinkedHashMap<>(64, 0.75F, true);
+
+    static Tile forDisplay(FacePaint pattern) {
+        Tile tile = displayed.computeIfAbsent(pattern, PaintAtlas::acquire);
+        if (displayed.size() > 128) displayed.pollFirstEntry();
+        return tile;
+    }
 
     record Tile(FacePaint pattern, Page page, int x, int y) {}
 
@@ -68,6 +78,7 @@ public final class PaintAtlas {
         }
         pages.clear();
         patterns.clear();
+        displayed.clear();
         unused = new ReferenceQueue<>();
     }
 

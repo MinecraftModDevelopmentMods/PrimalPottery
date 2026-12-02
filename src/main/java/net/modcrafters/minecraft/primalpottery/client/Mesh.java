@@ -6,7 +6,6 @@ import java.util.List;
 import net.minecraft.core.Direction;
 import net.minecraft.world.phys.Vec3;
 import net.modcrafters.minecraft.primalpottery.pottery.PlatterSegments;
-import net.modcrafters.minecraft.primalpottery.pottery.FacePaint;
 import net.modcrafters.minecraft.primalpottery.pottery.Pottery;
 import net.modcrafters.minecraft.primalpottery.pottery.PotteryDisc;
 import net.modcrafters.minecraft.primalpottery.pottery.PotteryProfile;
@@ -57,29 +56,26 @@ public final class Mesh {
         return this.quads;
     }
 
-    private record FiredKey(boolean plate, double x, double y, double z, double width, List<PotteryDisc> discs, FacePaint paint) {}
+    private record FiredKey(boolean plate, boolean platter, double x, double y, double z, double width, List<PotteryDisc> discs) {}
     private static final LinkedHashMap<FiredKey, Mesh> firedMeshes = new LinkedHashMap<>(16, 0.75F, true);
     private static int cachedQuads;
 
     static Mesh firedVessel(double x, double y, double z, Pottery pottery) {
-        return firedVessel(x, y, z, pottery, pottery.paint(), 1);
+        return firedVessel(x, y, z, pottery, 1);
     }
 
     static Mesh placedVessel(double x, double z, Pottery pottery, double width) {
-        return firedVessel(x, 0, z, pottery, FacePaint.EMPTY, width);
+        return firedVessel(x, 0, z, pottery, width);
     }
 
-    /** Shared read-only geometry. Placed custom designs draw their paint atlas separately. */
-    private static synchronized Mesh firedVessel(double x, double y, double z, Pottery pottery, FacePaint bakedPaint, double width) {
-        FiredKey key = new FiredKey(pottery.isPlate(), x, y, z, width, pottery.discs(), bakedPaint);
+    /** Shared read-only clay geometry, independent of the painted design. */
+    private static synchronized Mesh firedVessel(double x, double y, double z, Pottery pottery, double width) {
+        FiredKey key = new FiredKey(pottery.isPlate(), pottery.isPlatter(), x, y, z, width, pottery.discs());
         Mesh mesh = firedMeshes.get(key);
         if (mesh == null) {
             mesh = new Mesh();
             mesh.vessel(x, y, z, pottery, Texture.FIRED_CLAY);
             mesh.fitSprite();
-            if (!FacePaint.EMPTY.equals(bakedPaint)) {
-                PotteryPaint.apply(mesh, x, y, z, pottery);
-            }
             if (width != 1) mesh.scaleWidth(x, z, width);
             firedMeshes.put(key, mesh);
             cachedQuads += mesh.quads().size();
@@ -88,6 +84,18 @@ public final class Mesh {
             }
         }
         return mesh;
+    }
+
+    private Mesh paintSurface;
+
+    /** Called on a cached fired vessel with its original placement and width. */
+    synchronized Mesh paintSurface(double x, double y, double z, Pottery pottery, double width) {
+        if (paintSurface == null) {
+            paintSurface = PotteryPaint.overlay(this, x, y, z, pottery);
+            // Plate mapping uses the profile. Wall mapping already follows the scaled mesh.
+            if (pottery.isPlate() && width != 1) paintSurface.scaleWidth(x, z, width);
+        }
+        return paintSurface;
     }
 
     void vessel(double x, double base, double z, Pottery pottery, Texture texture) {

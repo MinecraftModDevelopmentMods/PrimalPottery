@@ -4,6 +4,8 @@ import net.modcrafters.minecraft.primalpottery.pottery.PotteryTags;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotSame;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -72,14 +74,14 @@ class MeshTest {
     }
 
     @Test
-    void firedMeshCacheReusesEqualProfilesAndKeepsFinishesAndPositionsSeparate() {
+    void firedMeshesShareGeometryAcrossDesignsAndKeepPositionsSeparate() {
         Pottery jug = Pottery.jug();
         Mesh plain = Mesh.firedVessel(0, 0, 0, jug);
         assertSame(plain, Mesh.firedVessel(0, 0, 0, PotteryTags.load(PotteryTags.save(jug))));
         assertNotSame(plain, Mesh.firedVessel(8, 0, 0, jug));
         var custom = new Pottery(jug.size(), jug.discs(), jug.paint().with(48, 3));
         assertSame(plain, Mesh.placedVessel(0, 0, custom, 1));
-        assertNotSame(plain, Mesh.firedVessel(0, 0, 0, custom));
+        assertSame(plain, Mesh.firedVessel(0, 0, 0, custom));
         var plate = new Pottery(List.of(new PotteryDisc(2, 8, 6), new PotteryDisc(1, 7, 0)));
         var full = Mesh.placedVessel(0, 0, plate, 1);
         float fullX = full.quads().getFirst().x[0];
@@ -105,10 +107,15 @@ class MeshTest {
         }
         var ink = plate.paint().with(0, 4).with(63, 9);
         var painted = new Pottery(plate.size(), plate.discs(), ink);
-        var pixels = new Mesh();
-        PotteryPaint.apply(pixels, 0, 0, 0, painted);
-        assertEquals(8, pixels.quads().stream().filter(q -> q.x[0] == 0 && q.z[0] == 0).count());
-        assertEquals(16, pixels.quads().size());
+        var vessel = Mesh.firedVessel(0, 0, 0, painted);
+        var first = PaintLayer.of(vessel, painted, 1);
+        var edited = painted.withPaint(ink.with(2, 1));
+        var preview = PotteryPreview.rotatablePot(edited, 124, 98, 30);
+        assertSame(vessel, preview.mesh());
+        assertSame(first.surface(), preview.paint().surface());
+        assertEquals(edited.paint(), preview.withTilt(45).paint().pattern());
+        assertNotEquals(first.pattern(), preview.paint().pattern());
+        assertNull(PaintLayer.of(vessel, plate, 1));
     }
 
     @Test
@@ -117,8 +124,7 @@ class MeshTest {
         var painted = plain.withPaint(plain.paint().with(120, 3));
         var mesh = Mesh.placedVessel(8, 24, painted, 1);
         assertTrue(mesh.quads().stream().noneMatch(quad -> quad.texture == Mesh.Texture.PIGMENT));
-        assertTrue(Mesh.firedVessel(8, 0, 24, painted).quads().stream()
-                .anyMatch(quad -> quad.texture == Mesh.Texture.PIGMENT));
+        assertSame(mesh, Mesh.firedVessel(8, 0, 24, painted));
         int faces = 0;
         double middle = painted.height() * 0.48;
         for (var quad : PotteryPaint.overlay(mesh, 8, 0, 24, painted).quads()) {
