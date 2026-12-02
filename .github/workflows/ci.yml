@@ -3,6 +3,7 @@ name: CI
 # Every pull request must build and pass on every Minecraft version before it can merge.
 # `all-versions` requires every version job and the release-script checks, so it is the one check for a ruleset on main to require.
 on:
+  workflow_dispatch:
   pull_request:
   push:
     branches: [main]
@@ -119,7 +120,7 @@ jobs:
           - minecraft: '1.20.1'
             java: '21'
             directory: .
-            build: ./gradlew :forge:build
+            build: ./gradlew :core:test :forge:build
             client: ./gradlew -I .github/forge-display-check/check.init.gradle :forge:runClient
     steps:
       - uses: actions/checkout@v7
@@ -131,6 +132,13 @@ jobs:
       - name: Build production jar
         working-directory: ${{ matrix.directory }}
         run: ${{ matrix.build }}
+      - uses: actions/upload-artifact@v7
+        with:
+          name: jar-forge-${{ matrix.minecraft }}
+          path: |
+            forge/build/libs/primalpottery-forge-${{ matrix.minecraft }}-*.jar
+            legacy/forge-1.12.2/build/libs/primalpottery-forge-${{ matrix.minecraft }}-*.jar
+          if-no-files-found: error
       - name: Render 200 painted pots on the hosted software renderer
         working-directory: ${{ matrix.directory }}
         env:
