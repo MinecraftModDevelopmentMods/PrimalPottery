@@ -161,16 +161,6 @@ jobs:
           mkdir -p "$GITHUB_WORKSPACE/build/display-check"
           printf 'onboardAccessibility:false\nmaxFps:30\npauseOnLostFocus:false\nrenderDistance:5\n' > "$GITHUB_WORKSPACE/build/display-check/options.txt"
           timeout 20m ${{ matrix.client }}
-          cat "$GITHUB_WORKSPACE/build/display-check/display-check.txt"
-      - uses: actions/upload-artifact@v7
-        if: always()
-        with:
-          name: forge-display-${{ matrix.minecraft }}
-          path: |
-            build/display-check/**/*.png
-            build/display-check/display-check.txt
-            build/display-check/logs/latest.log
-            build/display-check/crash-reports/
 
   all-versions:
     name: all-versions
