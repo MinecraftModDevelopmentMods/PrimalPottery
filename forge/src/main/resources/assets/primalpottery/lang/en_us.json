@@ -23,5 +23,7 @@
   "gui.primalpottery.template.large_place": "One per block",
   "pottery.primalpottery.shape.jug": "Jug",
   "pottery.primalpottery.shape.bowl": "Bowl",
-  "pottery.primalpottery.shape.pottery": "Pottery"
+  "pottery.primalpottery.shape.pottery": "Pottery",
+  "block.primalpottery.pottery_wheel": "Pottery Wheel",
+  "item.primalpottery.raw_pottery": "Unfired Pottery"
 }

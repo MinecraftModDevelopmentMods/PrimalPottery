@@ -36,3 +36,6 @@ legacyForge {
         server { server() }
     }
 }
+
+ext.potteryAssets = file('../src/main/resources/assets/primalpottery')
+apply from: 'shared/wheel-models.gradle'

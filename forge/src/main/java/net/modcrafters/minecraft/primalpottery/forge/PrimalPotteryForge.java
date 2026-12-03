@@ -24,6 +24,16 @@ public final class PrimalPotteryForge {
     static final RegistryObject<BlockEntityType<PaintedPotEntity>> ENTITY = ENTITIES.register("pottery",
             () -> BlockEntityType.Builder.of(PaintedPotEntity::new, POT.get()).build(null));
 
+    public static final RegistryObject<WheelBlock> WHEEL = BLOCKS.register("pottery_wheel", WheelBlock::new);
+    public static final RegistryObject<Item> RAW = ITEMS.register("raw_pottery", () -> new Item(new Item.Properties().stacksTo(1)));
+    private static final RegistryObject<BlockItem> WHEEL_ITEM = ITEMS.register("pottery_wheel",
+            () -> new BlockItem(WHEEL.get(), new Item.Properties()));
+    public static final RegistryObject<BlockEntityType<WheelEntity>> WHEEL_ENTITY = ENTITIES.register("pottery_wheel",
+            () -> BlockEntityType.Builder.of(WheelEntity::new, WHEEL.get()).build(null));
+    private static final DeferredRegister<net.minecraft.world.item.crafting.RecipeSerializer<?>> RECIPES =
+            DeferredRegister.create(ForgeRegistries.RECIPE_SERIALIZERS, MOD_ID);
+    static final RegistryObject<FirePotteryRecipe.Serializer> FIRING = RECIPES.register("fire_pottery", FirePotteryRecipe.Serializer::new);
+
     private static final EnumMap<TemplateKind, RegistryObject<Item>> TEMPLATES = new EnumMap<>(TemplateKind.class);
 
     public static Item template(TemplateKind kind) {
@@ -38,10 +48,12 @@ public final class PrimalPotteryForge {
         IEventBus bus = FMLJavaModLoadingContext.get().getModEventBus();
         bus.addListener((net.minecraftforge.event.BuildCreativeModeTabContentsEvent event) -> {
             if (event.getTabKey() == net.minecraft.world.item.CreativeModeTabs.INGREDIENTS) {
+                event.accept(WHEEL_ITEM.get());
                 event.accept(TEMPLATES.get(TemplateKind.SMALL_RAW).get());
                 event.accept(TEMPLATES.get(TemplateKind.LARGE_RAW).get());
             }
         });
+        RECIPES.register(bus);
         BLOCKS.register(bus);
         ITEMS.register(bus);
         ENTITIES.register(bus);

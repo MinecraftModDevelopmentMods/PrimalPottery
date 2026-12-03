@@ -44,6 +44,7 @@ public final class PotteryModel extends BakedModelWrapper<BakedModel> {
     }
 
     @SubscribeEvent public static void register(ModelEvent.RegisterAdditional event) {
+        event.register(WheelRenderer.ROTOR);
         event.register(INKS);
         event.register(PAINT_SHEET);
     }
@@ -56,7 +57,7 @@ public final class PotteryModel extends BakedModelWrapper<BakedModel> {
         var inks = event.getModels().get(INKS).getParticleIcon();
         var sheet = event.getModels().get(PAINT_SHEET).getParticleIcon();
         event.getModels().replaceAll((key, base) -> {
-            if (!key.getNamespace().equals("primalpottery") || !key.getPath().equals("pottery")) return base;
+            if (!key.getNamespace().equals("primalpottery") || !(key.getPath().equals("pottery") || key.getPath().equals("raw_pottery"))) return base;
             var bakery = new PotteryQuads(base.getParticleIcon(), inks, sheet);
             return new PotteryModel(base, bakery, bakery.model(PaintedVessel.SAMPLE));
         });

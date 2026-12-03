@@ -53,6 +53,13 @@ public final class PotteryModel extends BakedModelWrapper<IBakedModel> {
     }
 
     @SubscribeEvent public static void register(ModelRegistryEvent event) {
+        Item wheel = Item.getItemFromBlock(PrimalPotteryForge.WHEEL);
+        ModelLoader.setCustomModelResourceLocation(wheel, 0, new ModelResourceLocation(wheel.getRegistryName(), "inventory"));
+        net.minecraft.client.renderer.block.model.ModelBakery.registerItemVariants(wheel, new ResourceLocation("primalpottery", "wheel_rotor"));
+        ModelLoader.setCustomModelResourceLocation(PrimalPotteryForge.RAW, 0,
+                new ModelResourceLocation(PrimalPotteryForge.RAW.getRegistryName(), "inventory"));
+        net.minecraftforge.fml.client.registry.ClientRegistry.bindTileEntitySpecialRenderer(
+                net.modcrafters.minecraft.primalpottery.legacy.WheelEntity.class, new WheelRenderer());
         for (TemplateKind kind : TemplateKind.values()) {
             ModelLoader.setCustomModelResourceLocation(PrimalPotteryForge.template(kind), 0,
                     new ModelResourceLocation(new ResourceLocation("primalpottery", kind.id), "inventory"));
@@ -69,8 +76,10 @@ public final class PotteryModel extends BakedModelWrapper<IBakedModel> {
     @SubscribeEvent public static void bake(ModelBakeEvent event) {
         TextureAtlasSprite inks = Minecraft.getMinecraft().getTextureMapBlocks().getAtlasSprite(INKS.toString());
         TextureAtlasSprite sheet = Minecraft.getMinecraft().getTextureMapBlocks().getAtlasSprite(PAINT_SHEET.toString());
-        for (String variant : new String[]{"normal", "inventory"}) {
-            ModelResourceLocation key = new ModelResourceLocation(PrimalPotteryForge.ID, variant);
+        for (ModelResourceLocation key : new ModelResourceLocation[]{
+                new ModelResourceLocation(PrimalPotteryForge.ID, "normal"),
+                new ModelResourceLocation(PrimalPotteryForge.ID, "inventory"),
+                new ModelResourceLocation(PrimalPotteryForge.RAW.getRegistryName(), "inventory")}) {
             IBakedModel base = event.getModelRegistry().getObject(key);
             PotteryQuads bakery = new PotteryQuads(base.getParticleTexture(), inks, sheet);
             event.getModelRegistry().putObject(key, new PotteryModel(base, bakery, bakery.model(PaintedVessel.SAMPLE)));

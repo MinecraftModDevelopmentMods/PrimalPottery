@@ -33,6 +33,7 @@ import net.modcrafters.minecraft.primalpottery.legacy.PrimalPotteryForge;
 public final class DisplayCheck {
     private static final Pottery CHECKER = checkerboardJug();
     private static final ForgeTemplateCheck templates = new ForgeTemplateCheck();
+    private static final WheelClientCheck wheel = new WheelClientCheck();
     private static boolean opening;
     private static boolean placed;
     private static int ticks;
@@ -59,7 +60,7 @@ public final class DisplayCheck {
             return;
         }
         if (mc.player == null || mc.world == null || ++ticks < 40) return;
-        if (!templates.tick()) return;
+        if (!templates.tick() || !wheel.tick(mc)) return;
         if (!placed) {
             placed = true;
             mc.gameSettings.hideGUI = true;

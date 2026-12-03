@@ -23,3 +23,5 @@ gui.primalpottery.template.large_place=One per block
 pottery.primalpottery.shape.jug=Jug
 pottery.primalpottery.shape.bowl=Bowl
 pottery.primalpottery.shape.pottery=Pottery
+tile.primalpottery.pottery_wheel.name=Pottery Wheel
+item.primalpottery.raw_pottery.name=Unfired Pottery

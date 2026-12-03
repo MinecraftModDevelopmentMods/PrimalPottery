@@ -43,9 +43,11 @@ dependencies {
 configurations { devSideMarkers }
 dependencies { devSideMarkers 'net.minecraftforge:mergetool:0.2.3.3:forge@jar' }
 tasks.withType(JavaExec).matching { it.name in ['runClient', 'runServer'] }.configureEach {
+    systemProperty 'fml.coreMods.load', 'net.modcrafters.minecraft.primalpottery.legacy.loading.FurnacePlugin'
     doFirst { classpath = configurations.devSideMarkers + classpath }
 }
 jar {
+    manifest.attributes FMLCorePlugin: 'net.modcrafters.minecraft.primalpottery.legacy.loading.FurnacePlugin', FMLCorePluginContainsFMLMod: 'true'
     from(project(':core').sourceSets.main.output)
     from('../../LICENSE')
     finalizedBy 'reobfJar'
@@ -77,3 +79,6 @@ test {
     useJUnitPlatform()
     workingDir layout.buildDirectory.get().asFile
 }
+
+ext.potteryAssets = file('../../src/main/resources/assets/primalpottery')
+apply from: '../../forge/shared/wheel-models.gradle'
