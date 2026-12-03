@@ -19,7 +19,9 @@ import net.modcrafters.minecraft.primalpottery.pottery.*;
 
 /** Uses native crafting, menu synchronization, brush packets and the offhand icon stamp in a real client. */
 final class PaintingClientCheck {
-    private static final BlockPos TABLE = new BlockPos(72,80,40);
+    // Keep the table and the player's footing in the already-loaded wheel test chunk.
+    private static final BlockPos TABLE = WheelGameplay.BASE.east();
+    private static final BlockPos STAND = TABLE.north(2);
     private enum Step { SETUP, OPEN, STROKE, UNDO, REPAINT, SNAPSHOT, FIND_POT, STAMP, VERIFY, DONE }
     private Step step = Step.SETUP;
     private Future<?> task;
@@ -30,14 +32,17 @@ final class PaintingClientCheck {
         if (task != null && !task.isDone()) return false;
         if (task != null) { task.get(); task = null; }
         if (step == Step.DONE) return true;
-        if (++ticks > 1200) throw new AssertionError("Painting timed out at " + step);
+        if (++ticks > 1200) throw new AssertionError("Painting timed out at " + step
+                + ", screen=" + client.currentScreen + ", player=" + client.player.getPositionVector()
+                + ", held=" + client.player.getHeldItemMainhand() + ", menu=" + client.player.openContainer);
         net.minecraft.server.MinecraftServer server = client.getIntegratedServer();
         switch (step) {
             case SETUP:
                 task = server.addScheduledTask(() -> prepare(server.getWorld(0),server.getPlayerList().getPlayers().get(0)));
                 break;
             case OPEN:
-                if (!PaintingRegistration.dyed(client.player.getHeldItem(EnumHand.MAIN_HAND))
+                if (client.player.getDistanceSq(STAND.getX() + .5, STAND.getY(), STAND.getZ() + .5) > .25
+                        || !PaintingRegistration.dyed(client.player.getHeldItem(EnumHand.MAIN_HAND))
                         || !(client.world.getTileEntity(TABLE) instanceof PaintingTableEntity)) return false;
                 checkModel(client, client.player.getHeldItem(EnumHand.MAIN_HAND), false);
                 useTable(client);
@@ -119,10 +124,10 @@ final class PaintingClientCheck {
     }
     private static void prepare(WorldServer level, EntityPlayerMP player) {
         level.setBlockState(TABLE.down(),Blocks.STONE.getDefaultState());
-        level.setBlockState(TABLE.add(0,-1,-2),Blocks.STONE.getDefaultState());
+        level.setBlockState(STAND.down(), Blocks.STONE.getDefaultState());
         level.setBlockToAir(TABLE);
         level.setBlockState(TABLE,PaintingRegistration.TABLE.getDefaultState());
-        player.connection.setPlayerLocation(72.5,80,38.5,0,10);
+        player.connection.setPlayerLocation(STAND.getX() + .5, STAND.getY(), STAND.getZ() + .5, 0, 10);
         ItemStack raw = new ItemStack(PrimalPotteryForge.RAW);
         ForgeStackProfiles.INSTANCE.write(raw,Pottery.jug());
         InventoryCrafting grid = new InventoryCrafting(player.inventoryContainer,2,2);
