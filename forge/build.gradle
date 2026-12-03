@@ -1,0 +1,47 @@
+plugins {
+    id 'java'
+    id 'net.neoforged.moddev.legacyforge'
+}
+
+evaluationDependsOn(':core')
+java.toolchain.languageVersion = JavaLanguageVersion.of(17)
+base.archivesName = 'primalpottery-forge-1.20.1'
+dependencies {
+    implementation project(':core')
+}
+jar {
+    manifest.attributes('Implementation-Version': project.version)
+    from(project(':core').sourceSets.main.output)
+    from(rootProject.file('LICENSE'))
+}
+sourceSets.main.java.srcDir 'shared/src/main/java'
+
+processResources {
+    from(rootProject.file('src/main/resources')) { include 'assets/primalpottery/textures/block/fired_clay.png',
+                'assets/primalpottery/textures/item/*pottery_template.png',
+                'assets/primalpottery/textures/gui/template_editor.png',
+                'assets/primalpottery/models/item/*pottery_template.json' }
+}
+
+legacyForge {
+    version = '1.20.1-47.1.3'
+    mods {
+        primalpottery {
+            sourceSet sourceSets.main
+            sourceSet project(':core').sourceSets.main
+        }
+    }
+    runs {
+        client { client() }
+        server { server() }
+    }
+}
+
+ext.potteryAssets = file('../src/main/resources/assets/primalpottery')
+apply from: 'shared/wheel-models.gradle'
+
+apply from: 'shared/dining.gradle'
+
+apply from: 'shared/painting.gradle'
+
+apply from: 'legacy-runs.gradle'

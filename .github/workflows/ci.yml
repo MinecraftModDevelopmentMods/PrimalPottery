@@ -3,6 +3,7 @@ name: CI
 # Every pull request must build and pass on every Minecraft version before it can merge.
 # `all-versions` requires every version job and the release-script checks, so it is the one check for a ruleset on main to require.
 on:
+  workflow_dispatch:
   pull_request:
   push:
     branches: [main]
@@ -103,10 +104,68 @@ jobs:
           name: jars-1.21.1
           path: neoforge/versions/1.21.1/build/libs/primalpottery-neoforge-1.21.1-*.jar
 
+  forge-painted-pot:
+    name: Forge painted pot ${{ matrix.minecraft }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - minecraft: '1.12.2'
+            java: '8'
+            directory: legacy/forge-1.12.2
+            build: ./gradlew build
+            client: ./gradlew -I ../../.github/forge-display-check/check.init.gradle runClient
+          - minecraft: '1.20.1'
+            java: '21'
+            directory: .
+            build: ./gradlew :core:test :forge:build
+            client: xvfb-run -a ./gradlew -I .github/forge-display-check/check.init.gradle :forge:runClient
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: ${{ matrix.java }}
+      - uses: gradle/actions/setup-gradle@v6
+      - name: Build production jar
+        working-directory: ${{ matrix.directory }}
+        run: ${{ matrix.build }}
+      - uses: actions/upload-artifact@v7
+        with:
+          name: jar-forge-${{ matrix.minecraft }}
+          path: |
+            forge/build/libs/primalpottery-forge-${{ matrix.minecraft }}-*.jar
+            legacy/forge-1.12.2/build/libs/primalpottery-forge-${{ matrix.minecraft }}-*.jar
+          if-no-files-found: error
+      - name: Start a virtual monitor for LWJGL 2
+        if: matrix.minecraft == '1.12.2'
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends xserver-xorg-core xserver-xorg-video-dummy x11-xserver-utils
+          sudo Xorg :95 -config "$GITHUB_WORKSPACE/.github/forge-display-check/xorg.conf" -nolisten tcp -noreset -logfile "$RUNNER_TEMP/Xorg.log" >"$RUNNER_TEMP/xorg-console.log" 2>&1 &
+          export DISPLAY=:95
+          for attempt in {1..20}; do
+            if xrandr --query; then echo "DISPLAY=$DISPLAY" >> "$GITHUB_ENV"; exit 0; fi
+            sleep 1
+          done
+          cat "$RUNNER_TEMP/Xorg.log"
+          exit 1
+      - name: Render 200 painted pots on the hosted software renderer
+        working-directory: ${{ matrix.directory }}
+        env:
+          LIBGL_ALWAYS_SOFTWARE: '1'
+          ALSOFT_DRIVERS: 'null'
+        run: |
+          mkdir -p "$GITHUB_WORKSPACE/build/display-check"
+          printf 'onboardAccessibility:false\nmaxFps:30\npauseOnLostFocus:false\nrenderDistance:5\n' > "$GITHUB_WORKSPACE/build/display-check/options.txt"
+          timeout 20m ${{ matrix.client }}
+
   all-versions:
     name: all-versions
     if: always()
-    needs: [mc-26-3, mc-1-20-6, mc-1-21-1, release-scripts]
+    needs: [mc-26-3, mc-1-20-6, mc-1-21-1, forge-painted-pot, release-scripts]
     runs-on: ubuntu-latest
     steps:
       - name: Every check passed

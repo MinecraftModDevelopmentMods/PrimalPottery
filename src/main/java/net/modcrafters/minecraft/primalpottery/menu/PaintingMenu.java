@@ -1,5 +1,6 @@
 package net.modcrafters.minecraft.primalpottery.menu;
 
+import net.modcrafters.minecraft.primalpottery.pottery.PotteryTags;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.world.SimpleContainer;
 import net.minecraft.world.entity.player.Inventory;
@@ -186,7 +187,7 @@ public final class PaintingMenu extends AbstractContainerMenu {
 
     private void writeCell(ItemStack stack, Pottery before, int cell, int color) {
         Pottery painted = before.withPaint(before.paint().with(cell, color));
-        CustomData.update(DataComponents.CUSTOM_DATA, stack, tag -> tag.put("pottery", painted.save()));
+        CustomData.update(DataComponents.CUSTOM_DATA, stack, tag -> tag.put("pottery", PotteryTags.save(painted)));
         work.setChanged();
         undoInk.set(history.isEmpty() ? 0 : inkFor(history.getLast().previous()) + 2);
         broadcastChanges();

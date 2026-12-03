@@ -42,7 +42,7 @@ public final class PotteryPreview {
         return block;
     }
 
-    record Placement(Mesh pot, List<Vec3> centers, double height, double reach) {
+    record Placement(Mesh pot, @Nullable PaintLayer paint, List<Vec3> centers, double height, double reach) {
         Model frame(int width, int height, float tilt) {
             // Reserve the full sweep once. Neither the support's pivot nor the zoom moves during a drag.
             double corner = Math.hypot(16, 16);
@@ -51,25 +51,25 @@ public final class PotteryPreview {
             float pivot = (float) Math.min(height - 2, height * above / (above + below) + 3);
             float scale = (float) Math.min((width - 2) / (2 * corner),
                     Math.min((pivot - 1) / above, (height - pivot - 1) / below));
-            return new Model(this.pot, 0, 0, scale, pivot - height / 2F, DISPLAY_BLOCK, tilt, this.centers);
+            return new Model(this.pot, this.paint, 0, 0, scale, pivot - height / 2F, DISPLAY_BLOCK, tilt, this.centers);
         }
     }
 
     static Placement placement(Pottery pottery) {
-        Mesh pot = new Mesh();
-        pot.vessel(0, 0, 0, pottery, Mesh.Texture.FIRED_CLAY);
-        pot.fitSprite();
-        if (pottery.isPlate() && pottery.size() == Pottery.Size.SMALL) {
+        boolean smallPlate = pottery.isPlate() && pottery.size() == Pottery.Size.SMALL;
+        double width = smallPlate ? net.modcrafters.minecraft.primalpottery.block.PotteryBlockEntity.PLATE_SCALE : 1;
+        Mesh pot = Mesh.placedVessel(0, 0, pottery, width);
+        PaintLayer paint = PaintLayer.of(pot, pottery, width);
+        if (smallPlate) {
             double offset = 32.0 / 3;
-            pot.scaleWidth(0, 0, net.modcrafters.minecraft.primalpottery.block.PotteryBlockEntity.PLATE_SCALE);
-            return new Placement(pot, List.of(new Vec3(0, 0, -offset), new Vec3(offset, 0, 0),
+            return new Placement(pot, paint, List.of(new Vec3(0, 0, -offset), new Vec3(offset, 0, 0),
                     new Vec3(0, 0, offset), new Vec3(-offset, 0, 0)), pottery.height(), 16);
         }
         boolean small = pottery.size() == Pottery.Size.SMALL;
         double radius = pottery.discs().stream().mapToDouble(PotteryDisc::radius).max().orElse(0);
         double offset = small ? Math.hypot(8, 8) : 0;
         double height = pottery.discs().stream().mapToDouble(PotteryDisc::height).sum();
-        return new Placement(pot, small ? QUARTERS : CENTER, height, offset + radius);
+        return new Placement(pot, paint, small ? QUARTERS : CENTER, height, offset + radius);
     }
 
     static void drawModel(GuiGraphicsExtractor graphics, Model model, String dye, float spin, int x0, int y0, int x1, int y1) {
@@ -93,6 +93,14 @@ public final class PotteryPreview {
         RenderType type = RenderType.entityCutout(Sprites.blocks());
         drawMeshes(model, dye, buffers.getBuffer(type), pose.last());
         buffers.endBatch(type);
+        if (model.paint() != null) {
+            for (Vec3 center : model.centers()) {
+                pose.pushPose();
+                pose.translate(center.x, 0, center.z);
+                buffers.endBatch(model.paint().draw(pose, buffers, 0xF000F0, false));
+                pose.popPose();
+            }
+        }
         if (fluid != null) {
             RenderType fluidType = fluid.solid() ? type : RenderType.entityTranslucent(Sprites.blocks());
             fluid.draw(pose.last(), buffers.getBuffer(fluidType), 0xF000F0);
@@ -112,12 +120,14 @@ public final class PotteryPreview {
         // Fit the full rotation once so a wide bowl or tall vase stays in frame at any tilt.
         double fit = Math.min((width-4) / Math.max(1, diameter),
                 (height-4) / Math.max(1, Math.hypot(diameter, vesselHeight)));
-        return new Model(Mesh.firedVessel(0, 0, 0, pottery), 0, (float) (vesselHeight / 2),
+        Mesh mesh = Mesh.firedVessel(0, 0, 0, pottery);
+        return new Model(mesh, PaintLayer.of(mesh, pottery, 1), 0, (float) (vesselHeight / 2),
                 (float) fit, 0, null, tilt, CENTER);
     }
 
     static Model model(Pottery pottery, int width, int height, Pottery.@Nullable Cover cover, boolean closed) {
         Mesh mesh = Mesh.firedVessel(0, 0, 0, pottery);
+        PaintLayer paint = PaintLayer.of(mesh, pottery, 1);
         double vesselHeight = 0;
         double radius = 0;
         for (PotteryDisc disc : pottery.discs()) {
@@ -144,7 +154,7 @@ public final class PotteryPreview {
         double tilt = Math.toRadians(TILT);
         double projectedHeight = vesselHeight * Math.cos(tilt) + 2 * radius * Math.sin(tilt);
         double fit = Math.min((width - 4) / Math.max(1, sceneWidth), (height - 4) / Math.max(1, projectedHeight));
-        return new Model(mesh, (float) centerX, (float) (vesselHeight / 2), (float) fit, 0, null, TILT, CENTER);
+        return new Model(mesh, paint, (float) centerX, (float) (vesselHeight / 2), (float) fit, 0, null, TILT, CENTER);
     }
 
     static void orient(PoseStack pose, Model model, float spin) {
@@ -175,9 +185,9 @@ public final class PotteryPreview {
         }
     }
 
-    record Model(Mesh mesh, float centerX, float centerY, float scale, float offsetY, @Nullable Mesh ground, float tilt, List<Vec3> centers) {
+    record Model(Mesh mesh, @Nullable PaintLayer paint, float centerX, float centerY, float scale, float offsetY, @Nullable Mesh ground, float tilt, List<Vec3> centers) {
         Model withTilt(float angle) {
-            return new Model(mesh, centerX, centerY, scale, offsetY, ground, angle, centers);
+            return new Model(mesh, paint, centerX, centerY, scale, offsetY, ground, angle, centers);
         }
     }
 
@@ -235,6 +245,15 @@ public final class PotteryPreview {
                     RenderTypes.entityCutoutCull(Sprites.blocks()),
                     (entry, buffer) -> drawMeshes(state.model(), state.dye(), buffer, entry)
             );
+            Model model = state.model();
+            if (model.paint() != null) {
+                for (Vec3 center : model.centers()) {
+                    pose.pushPose();
+                    pose.translate(center.x, 0, center.z);
+                    model.paint().submit(pose, collector, 0xF000F0);
+                    pose.popPose();
+                }
+            }
             var fluid = state.fluid();
             if (fluid != null) {
                 collector.submitCustomGeometry(pose, fluid.solid() ? RenderTypes.entitySolid(Sprites.blocks())

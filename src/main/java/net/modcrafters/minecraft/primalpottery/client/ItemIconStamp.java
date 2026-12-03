@@ -1,5 +1,6 @@
 package net.modcrafters.minecraft.primalpottery.client;
 
+import net.modcrafters.minecraft.primalpottery.pottery.PaintColors;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.function.Consumer;
@@ -158,7 +159,7 @@ public final class ItemIconStamp {
             visible = true;
             int closest = 0, bestDistance = Integer.MAX_VALUE;
             for (int dye = 0; dye < FacePaint.COLORS; dye++) {
-                int rgb = FacePaint.rgb(dye);
+                int rgb = PaintColors.rgb(dye);
                 int r = (argb >>> 16 & 255) - (rgb >>> 16 & 255);
                 int g = (argb >>> 8 & 255) - (rgb >>> 8 & 255);
                 int b = (argb & 255) - (rgb & 255);

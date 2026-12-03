@@ -25,7 +25,7 @@ final class PlatePaint {
         return path;
     }
 
-    static void build(Mesh mesh, double x, double base, double z, Pottery plate, boolean atlas) {
+    static void build(Mesh mesh, double x, double base, double z, Pottery plate) {
         List<Station> path = surface(plate);
         double[] distance = new double[path.size()];
         for (int i = 1; i < path.size(); i++) {
@@ -44,21 +44,7 @@ final class PlatePaint {
                     if (distance[i] <= distance[i-1]) continue;
                     Station a = path.get(i-1), b = path.get(i);
                     double start = distance[i-1]*FacePaint.SIDE/length, end = distance[i]*FacePaint.SIDE/length;
-                    for (double from = start; from < end;) {
-                        int row = Math.min((int)from, FacePaint.SIDE-1);
-                        int ink = plate.paint().color(column*FacePaint.SIDE + row);
-                        double to = end;
-                        if (!atlas) {
-                            int stop = row+1;
-                            while (stop < end && plate.paint().color(column*FacePaint.SIDE + stop) == ink) stop++;
-                            to = Math.min(end, stop);
-                        }
-                        if (atlas || ink != FacePaint.ERASE) {
-                            mesh.quads().add(strip(x, base, z, a, b, x0, z0, x1, z1, angle, left, right,
-                                    start, end, from, to, column, ink, atlas));
-                        }
-                        from = to;
-                    }
+                    mesh.quads().add(strip(x, base, z, a, b, x0, z0, x1, z1, angle, left, right, start, end, column));
                 }
             }
         }
@@ -66,7 +52,7 @@ final class PlatePaint {
 
     private static Mesh.Quad strip(double x, double base, double z, Station a, Station b,
                                    double x0, double z0, double x1, double z1, double angle, double left, double right,
-                                   double start, double end, double from, double to, int column, int ink, boolean atlas) {
+                                   double start, double end, int column) {
         double rise = b.y()-a.y(), run = (b.radius()-a.radius())*Math.cos(Math.PI/8);
         double normalLength = Math.hypot(rise, run);
         double mid = angle + Math.PI/8;
@@ -75,18 +61,17 @@ final class PlatePaint {
         float nz = (float)(-rise*Math.sin(mid)/normalLength);
         Mesh.Quad q = new Mesh.Quad(nx, ny, nz, Mesh.Texture.PIGMENT);
         q.cornerNormals = new float[12];
-        if (!atlas) q.pigment = FacePaint.rgb(ink);
         for (int v = 0; v < 4; v++) {
-            double u = v < 2 ? from : to;
-            double t = (u-start)/(end-start);
+            double u = v < 2 ? start : end;
+            double t = v < 2 ? 0 : 1;
             double across = v == 0 || v == 3 ? left : right;
             // The slight inward/upward inset clears the clay, including vertical inner walls.
             double radius = Math.max(0, a.radius() + t*(b.radius()-a.radius()) - 0.008);
             q.x[v] = (float)(x + radius*(x0 + across*(x1-x0)));
             q.z[v] = (float)(z + radius*(z0 + across*(z1-z0)));
             q.y[v] = (float)(base + a.y() + t*rise + 0.012);
-            q.u[v] = atlas ? (float)u : 8;
-            q.v[v] = atlas ? column + 0.5F : 8;
+            q.u[v] = (float)u;
+            q.v[v] = column + 0.5F;
             q.cornerNormals[v*3] = q.nx;
             q.cornerNormals[v*3+1] = q.ny;
             q.cornerNormals[v*3+2] = q.nz;

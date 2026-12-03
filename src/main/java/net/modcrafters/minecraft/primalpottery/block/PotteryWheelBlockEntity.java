@@ -1,5 +1,6 @@
 package net.modcrafters.minecraft.primalpottery.block;
 
+import net.modcrafters.minecraft.primalpottery.pottery.PotteryTags;
 import java.util.List;
 import net.minecraft.core.BlockPos;
 import net.minecraft.nbt.CompoundTag;
@@ -294,10 +295,10 @@ public class PotteryWheelBlockEntity extends BlockEntity {
         tag.putFloat("progress", this.clayProgress);
         this.saveTemplate(tag);
         if (this.target != null) {
-            tag.put("target", this.target.save());
+            tag.put("target", PotteryTags.save(this.target));
         }
         if (this.start != null) {
-            tag.put("start", this.start.save());
+            tag.put("start", PotteryTags.save(this.start));
         }
         return tag;
     }
@@ -310,9 +311,9 @@ public class PotteryWheelBlockEntity extends BlockEntity {
         this.clayProgress = Nbt.getFloat(tag, "progress");
         this.loadTemplate(tag);
         CompoundTag target = Nbt.compound(tag, "target");
-        this.target = this.hasClay ? (target.isEmpty() ? Pottery.formed(this.template()) : Pottery.load(target)) : null;
+        this.target = this.hasClay ? (target.isEmpty() ? Pottery.formed(this.template()) : PotteryTags.load(target)) : null;
         CompoundTag start = Nbt.compound(tag, "start");
-        this.start = start.isEmpty() ? null : Pottery.load(start);
+        this.start = start.isEmpty() ? null : PotteryTags.load(start);
     }
 
     private void saveTemplate(CompoundTag tag) {
@@ -323,7 +324,7 @@ public class PotteryWheelBlockEntity extends BlockEntity {
         tag.putBoolean("large_template", this.installed.is(ModItems.LARGE_BLUEPRINT));
         Pottery saved = TemplateItem.read(this.installed);
         if (saved != null) {
-            tag.put("template", saved.save());
+            tag.put("template", PotteryTags.save(saved));
         }
     }
 
@@ -335,7 +336,7 @@ public class PotteryWheelBlockEntity extends BlockEntity {
         }
         ItemStack stack = new ItemStack(Nbt.getBoolean(tag, "large_template") ? ModItems.LARGE_BLUEPRINT : ModItems.BLUEPRINT);
         if (!saved.isEmpty()) {
-            TemplateItem.write(stack, Pottery.load(saved));
+            TemplateItem.write(stack, PotteryTags.load(saved));
         }
         this.installed = stack;
     }

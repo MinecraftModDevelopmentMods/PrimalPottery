@@ -79,7 +79,10 @@ public final class PrimalPotteryNeoForgeClient {
         };
         modBus.addListener(PrimalPotteryNeoForgeClient::renderers);
         //? if <26.1 {
-        /*modBus.addListener(PrimalPotteryNeoForgeClient::colors);
+        /*// Keep the first paint page batched across block entities. Overflow pages use the regular buffer.
+        modBus.addListener((net.neoforged.neoforge.client.event.RegisterRenderBuffersEvent event) ->
+                event.registerRenderBuffer(RenderType.entityCutout(net.modcrafters.minecraft.primalpottery.client.PaintAtlas.pageTexture(0))));
+        modBus.addListener(PrimalPotteryNeoForgeClient::colors);
         *///?}
         //? if >=26.1 {
         modBus.addListener(PrimalPotteryNeoForgeClient::pictures);

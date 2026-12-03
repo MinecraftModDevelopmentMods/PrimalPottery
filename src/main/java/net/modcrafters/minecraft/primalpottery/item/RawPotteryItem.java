@@ -1,5 +1,6 @@
 package net.modcrafters.minecraft.primalpottery.item;
 
+import net.modcrafters.minecraft.primalpottery.pottery.PotteryTags;
 import java.util.List;
 import java.util.function.Consumer;
 import net.minecraft.ChatFormatting;
@@ -18,7 +19,6 @@ import net.minecraft.world.item.TooltipFlag;
 import net.minecraft.world.item.component.CustomData;
 //? if >=26.1
 import net.minecraft.world.item.component.TooltipDisplay;
-import net.modcrafters.minecraft.primalpottery.pottery.Nbt;
 import net.modcrafters.minecraft.primalpottery.pottery.Pottery;
 import org.jspecify.annotations.Nullable;
 
@@ -35,7 +35,7 @@ public class RawPotteryItem extends Item {
     public static ItemStack stack(Pottery pottery, @Nullable String dye) {
         ItemStack stack = new ItemStack(ModItems.RAW_POTTERY);
         CompoundTag tag = new CompoundTag();
-        tag.put("pottery", pottery.save());
+        tag.put("pottery", PotteryTags.save(pottery));
         if (dye != null && !dye.isEmpty()) {
             tag.putString("dye", dye);
         }
@@ -63,27 +63,19 @@ public class RawPotteryItem extends Item {
 
     /**
      * The profile a wheel may reshape. Null when the stack is dyed, or the pottery compound is missing or invalid.
-     * {@link Pottery#load} would substitute the display vase for a bad tag, so that stack must not be accepted.
+     * {@link PotteryTags#load} would substitute the display vase for a bad tag, so that stack must not be accepted.
      */
     public static @Nullable Pottery wheelProfile(ItemStack stack) {
         if (!stack.is(ModItems.RAW_POTTERY) || PotteryItem.dye(stack) != null) {
             return null;
         }
-        CompoundTag data = PotteryItem.customData(stack);
-        if (data == null) {
-            return null;
-        }
-        CompoundTag pottery = Nbt.compound(data, "pottery");
-        if (pottery.isEmpty()) {
-            return null;
-        }
-        return Pottery.readProfile(pottery);
+        return ComponentPotteryProfiles.INSTANCE.read(stack);
     }
 
     @Override
     public Component getName(ItemStack stack) {
         return PotteryItem.dyedName(
-                Component.translatable("item.primalpottery.raw_shape", PotteryItem.read(stack).classify().type().shapeName()),
+                Component.translatable("item.primalpottery.raw_shape", Component.translatable(PotteryItem.read(stack).classify().type().shapeKey())),
                 PotteryItem.dye(stack)
         );
     }

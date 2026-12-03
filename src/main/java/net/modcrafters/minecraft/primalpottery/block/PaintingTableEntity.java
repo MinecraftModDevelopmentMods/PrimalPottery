@@ -1,5 +1,6 @@
 package net.modcrafters.minecraft.primalpottery.block;
 
+import net.modcrafters.minecraft.primalpottery.pottery.PotteryTags;
 import net.minecraft.core.BlockPos;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerPlayer;
@@ -83,7 +84,7 @@ public final class PaintingTableEntity extends BlockEntity implements ContainerD
         System.arraycopy(remaining, 0, tanks, 0, tanks.length);
         setChanged();
         PotteryItem.editOne(player, net.minecraft.world.InteractionHand.MAIN_HAND, painted ->
-                CustomData.update(DataComponents.CUSTOM_DATA, painted, tag -> tag.put("pottery", pot.withPaint(pattern).save())));
+                CustomData.update(DataComponents.CUSTOM_DATA, painted, tag -> tag.put("pottery", PotteryTags.save(pot.withPaint(pattern)))));
         inventory.setChanged();
         player.sendSystemMessage(Component.translatable("message.primalpottery.paint.stamped", icon.getHoverName()), true);
     }

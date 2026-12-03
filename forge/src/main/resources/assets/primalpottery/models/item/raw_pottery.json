@@ -1,0 +1,6 @@
+{
+  "parent": "primalpottery:block/pottery",
+  "textures": {
+    "particle": "minecraft:block/clay"
+  }
+}

@@ -61,7 +61,7 @@ public final class PotteryItemMesh {
             lid.fitSprite();
         }
         Identifier texture = raw && PotteryItem.dyeColor(dye) == null ? Sprites.rawTexture() : Sprites.clayTexture(dye);
-        return new Prepared(vessel, lid, scale(radius, height), texture, Sprites.dyeTint(dye));
+        return new Prepared(vessel, lid, raw ? null : PaintLayer.of(vessel, pottery, 1), scale(radius, height), texture, Sprites.dyeTint(dye));
     }
 
     /** Mesh units to block units, keeping the profile inside a 10 by 12.5 pixel icon. */
@@ -91,12 +91,5 @@ public final class PotteryItemMesh {
         }
     }
 
-    public record Prepared(@Nullable Mesh vessel, @Nullable Mesh lid, float scale, Identifier texture, int color) {
-        public void draw(PoseStack pose, VertexConsumer buffer, int light, boolean shade) {
-            pose.pushPose();
-            pose.scale(this.scale, this.scale, this.scale);
-            Sprites.draw(this.vessel, this.lid, buffer, pose.last(), light, this.texture, this.color, shade);
-            pose.popPose();
-        }
-    }
+    public record Prepared(Mesh vessel, @Nullable Mesh lid, @Nullable PaintLayer paint, float scale, Identifier texture, int color) {}
 }

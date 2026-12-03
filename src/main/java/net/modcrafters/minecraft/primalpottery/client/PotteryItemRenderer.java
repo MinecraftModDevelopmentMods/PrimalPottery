@@ -46,11 +46,13 @@ public final class PotteryItemRenderer extends BlockEntityWithoutLevelRenderer {
         pose.translate(0.0F, -0.5F, 0.0F);
         var buffer = buffers.getBuffer(RenderType.entityCutout(Sprites.blocks()));
         PotteryItemMesh.Prepared prepared = PotteryItemMesh.prepare(stack);
-        prepared.draw(pose, buffer, light, context == ItemDisplayContext.GUI);
+        pose.scale(prepared.scale(), prepared.scale(), prepared.scale());
+        boolean shade = context == ItemDisplayContext.GUI;
+        Sprites.draw(prepared.vessel(), prepared.lid(), buffer, pose.last(), light, prepared.texture(), prepared.color(), shade);
+        if (prepared.paint() != null) prepared.paint().draw(pose, buffers, light, shade);
         if (stack.is(net.modcrafters.minecraft.primalpottery.item.ModItems.POTTERY)) {
             var fluid = PotteryItemMesh.fluid(PotteryItem.read(stack), PotteryItem.contents(stack), PotteryItem.lid(stack));
             if (fluid != null) {
-                pose.scale(prepared.scale(), prepared.scale(), prepared.scale());
                 fluid.draw(pose.last(), buffers.getBuffer(fluid.solid()
                         ? RenderType.entitySolid(Sprites.blocks()) : RenderType.entityTranslucent(Sprites.blocks())), light);
             }

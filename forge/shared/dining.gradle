@@ -1,0 +1,7 @@
+processResources {
+    from(project.ext.potteryAssets) {
+        include 'models/item/cutlery.json', 'textures/item/cutlery.png',
+                'textures/block/cutlery.png', 'textures/block/serving_pixel.png'
+        into 'assets/primalpottery'
+    }
+}

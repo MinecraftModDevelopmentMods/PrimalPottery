@@ -323,7 +323,7 @@ public final class TemplateScreen extends Screen {
         String hint = this.turning || this.overPreview(mouseX, mouseY) ? "turn_hint" : (insideTool ? "hollow_hint" : "shape_hint");
         graphics.text(this.font, label(hint), this.left + 9, this.top + 167, 0xFF403C37, false);
         PotteryType type = this.info.type();
-        Component kind = type.isServingDish() || type.isVessel() ? type.shapeName() : Component.literal(type.label());
+        Component kind = type.isServingDish() || type.isVessel() ? Component.translatable(type.shapeKey()) : Component.literal(type.label());
         graphics.text(this.font, kind, this.left + 28, this.top + 181, 0xFF403C37, false);
         if (!type.isServingDish()) {
             Component capacity = Component.translatable("gui.primalpottery.template.volume", this.info.volume());

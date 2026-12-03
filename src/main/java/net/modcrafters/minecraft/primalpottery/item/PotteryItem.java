@@ -1,5 +1,6 @@
 package net.modcrafters.minecraft.primalpottery.item;
 
+import net.modcrafters.minecraft.primalpottery.pottery.PotteryTags;
 import java.util.Map;
 import java.util.function.Consumer;
 import net.minecraft.core.BlockPos;
@@ -103,7 +104,7 @@ public class PotteryItem extends BlockItem {
 
     @Override
     public Component getName(ItemStack stack) {
-        return dyedName(read(stack).classify().type().shapeName(), dye(stack));
+        return dyedName(Component.translatable(read(stack).classify().type().shapeKey()), dye(stack));
     }
 
     public static ItemStack stack(Pottery pottery) {
@@ -125,7 +126,7 @@ public class PotteryItem extends BlockItem {
     public static ItemStack stack(Pottery pottery, VesselContents contents, boolean lid, @Nullable String dye, @Nullable Planter planter) {
         ItemStack stack = new ItemStack(ModItems.POTTERY);
         CompoundTag tag = new CompoundTag();
-        tag.put("pottery", pottery.save());
+        tag.put("pottery", PotteryTags.save(pottery));
         contents = contents.limitedTo(pottery);
         contents.write(tag);
         if (planter != null) {
@@ -171,7 +172,7 @@ public class PotteryItem extends BlockItem {
             if (data == null || !data.contains("fluid") && !data.contains("soil")) {
                 Pottery profile = read(stack);
                 if (data == null || !data.contains("pottery")) {
-                    CustomData.update(DataComponents.CUSTOM_DATA, stack, tag -> tag.put("pottery", profile.save()));
+                    ComponentPotteryProfiles.INSTANCE.write(stack, profile);
                 }
                 stack.set(DataComponents.MAX_STACK_SIZE, profile.size().emptyStackLimit);
             }
@@ -226,14 +227,8 @@ public class PotteryItem extends BlockItem {
 
     /** Copies the pottery compound onto {@code into} when the stack has one. */
     public static void copyPottery(ItemStack stack, CompoundTag into) {
-        CompoundTag data = customData(stack);
-        if (data == null) {
-            return;
-        }
-        CompoundTag pottery = Nbt.compound(data, "pottery");
-        if (!pottery.isEmpty()) {
-            into.put("pottery", pottery.copy());
-        }
+        CompoundTag pottery = ComponentPotteryProfiles.profileTag(stack);
+        if (pottery != null) into.put("pottery", pottery);
     }
 
     public static @Nullable CompoundTag customData(ItemStack stack) {
@@ -255,15 +250,8 @@ public class PotteryItem extends BlockItem {
     }
 
     public static Pottery read(ItemStack stack) {
-        CompoundTag tag = tag(stack);
-        if (tag == null) {
-            return Pottery.display();
-        }
-        CompoundTag pottery = Nbt.compound(tag, "pottery");
-        if (pottery.isEmpty()) {
-            return Pottery.display();
-        }
-        return Pottery.load(pottery);
+        Pottery profile = ComponentPotteryProfiles.INSTANCE.read(stack);
+        return profile == null ? Pottery.display() : profile;
     }
 
     public static VesselContents contents(ItemStack stack) {

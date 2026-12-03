@@ -1,8 +1,10 @@
 package net.modcrafters.minecraft.primalpottery.client;
 
+import net.modcrafters.minecraft.primalpottery.pottery.PaintColors;
 import java.lang.ref.ReferenceQueue;
 import java.lang.ref.WeakReference;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.WeakHashMap;
 import net.minecraft.client.Minecraft;
@@ -19,6 +21,15 @@ public final class PaintAtlas {
     private static final List<Page> pages = new ArrayList<>();
     private static final WeakHashMap<FacePaint, TileRef> patterns = new WeakHashMap<>();
     private static ReferenceQueue<Tile> unused = new ReferenceQueue<>();
+
+    // Items and editor previews are transient. Keep recent designs warm between frames.
+    private static final LinkedHashMap<FacePaint, Tile> displayed = new LinkedHashMap<>(64, 0.75F, true);
+
+    static Tile forDisplay(FacePaint pattern) {
+        Tile tile = displayed.computeIfAbsent(pattern, PaintAtlas::acquire);
+        if (displayed.size() > 128) displayed.pollFirstEntry();
+        return tile;
+    }
 
     record Tile(FacePaint pattern, Page page, int x, int y) {}
 
@@ -43,7 +54,7 @@ public final class PaintAtlas {
 
         Page(int index) {
             this.index = index;
-            texture = Ids.of("dynamic/pottery_paint_" + index);
+            texture = pageTexture(index);
             //? if >=26.1 {
             image = new DynamicTexture(texture::toString, SIZE, SIZE, true);
             //?} else
@@ -61,12 +72,17 @@ public final class PaintAtlas {
 
     private PaintAtlas() {}
 
+    public static Identifier pageTexture(int index) {
+        return Ids.of("dynamic/pottery_paint_" + index);
+    }
+
     public static void clear() {
         for (Page page : pages) {
             if (page != null) Minecraft.getInstance().getTextureManager().release(page.texture);
         }
         pages.clear();
         patterns.clear();
+        displayed.clear();
         unused = new ReferenceQueue<>();
     }
 
@@ -103,7 +119,7 @@ public final class PaintAtlas {
         for (int v = -1; v <= FacePaint.SIDE; v++) {
             for (int u = -1; u <= FacePaint.SIDE; u++) {
                 int ink = paint.color(Math.clamp(v, 0, FacePaint.SIDE-1) * FacePaint.SIDE + Math.clamp(u, 0, FacePaint.SIDE-1));
-                int argb = ink < 0 ? 0 : 0xFF000000 | FacePaint.rgb(ink);
+                int argb = ink < 0 ? 0 : 0xFF000000 | PaintColors.rgb(ink);
                 //? if >=26.1 {
                 pixels.setPixel(x+u, y+v, argb);
                 //?} else

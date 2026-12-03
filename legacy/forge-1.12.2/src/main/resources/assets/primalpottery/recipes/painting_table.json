@@ -1,0 +1,27 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "pattern": [
+    " DF",
+    "PPP",
+    "S S"
+  ],
+  "key": {
+    "D": {
+      "item": "minecraft:dye",
+      "data": 15
+    },
+    "F": {
+      "item": "minecraft:flower_pot"
+    },
+    "P": {
+      "type": "forge:ore_dict",
+      "ore": "plankWood"
+    },
+    "S": {
+      "item": "minecraft:stick"
+    }
+  },
+  "result": {
+    "item": "primalpottery:painting_table"
+  }
+}

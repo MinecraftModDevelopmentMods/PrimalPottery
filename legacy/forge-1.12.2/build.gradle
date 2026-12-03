@@ -1,0 +1,88 @@
+buildscript {
+    repositories {
+        maven { url = 'https://maven.minecraftforge.net/' }
+        mavenCentral()
+    }
+    dependencies { classpath 'net.minecraftforge.gradle:ForgeGradle:3.0.197' }
+}
+apply plugin: 'net.minecraftforge.gradle'
+apply plugin: 'java'
+
+def modProperties = new Properties()
+file('../../gradle.properties').withInputStream { modProperties.load(it) }
+version = modProperties.version
+sourceCompatibility = targetCompatibility = '1.8'
+project(':core').buildDir = file('build/core')
+evaluationDependsOn(':core')
+
+// FML 1.12 opens the directory containing @Mod as its resource pack in development.
+sourceSets.main.output.resourcesDir = compileJava.destinationDir
+
+minecraft {
+    mappings channel: 'snapshot', version: '20171003-1.12'
+    runs {
+        client {
+            workingDirectory project.file('run/client')
+            forceExit false
+        }
+        server {
+            workingDirectory project.file('run/server')
+            forceExit false
+        }
+    }
+}
+repositories { mavenCentral() }
+dependencies {
+    minecraft 'net.minecraftforge:forge:1.12.2-14.23.5.2864'
+    implementation project(':core')
+    testImplementation 'org.junit.jupiter:junit-jupiter:5.12.2'
+    testRuntimeOnly 'org.junit.platform:junit-platform-launcher:1.12.2'
+}
+// MCP's merged development jar contains an extra Side.BUKKIT value which stock FML cannot initialize.
+// Use Forge's corrected pair of side markers only on the userdev launch classpath (ForgeGradle #748).
+configurations { devSideMarkers }
+dependencies { devSideMarkers 'net.minecraftforge:mergetool:0.2.3.3:forge@jar' }
+tasks.withType(JavaExec).matching { it.name in ['runClient', 'runServer'] }.configureEach {
+    systemProperty 'fml.coreMods.load', 'net.modcrafters.minecraft.primalpottery.legacy.loading.FurnacePlugin'
+    doFirst { classpath = configurations.devSideMarkers + classpath }
+}
+jar {
+    manifest.attributes FMLCorePlugin: 'net.modcrafters.minecraft.primalpottery.legacy.loading.FurnacePlugin', FMLCorePluginContainsFMLMod: 'true'
+    from(project(':core').sourceSets.main.output)
+    from('../../LICENSE')
+    finalizedBy 'reobfJar'
+}
+sourceSets.main.java.srcDir '../../forge/shared/src/main/java'
+
+processResources {
+    inputs.property 'version', version
+    filesMatching('mcmod.info') { expand(version: project.version) }
+    from('../../src/main/resources') { include 'assets/primalpottery/textures/block/fired_clay.png',
+                'assets/primalpottery/textures/item/*pottery_template.png',
+                'assets/primalpottery/textures/gui/template_editor.png',
+                'assets/primalpottery/models/item/*pottery_template.json' }
+    from('../../forge/src/main/resources/data/primalpottery/recipes') {
+        include '*pottery_template.json', 'clear*pottery_blueprint.json'
+        into 'assets/primalpottery/recipes'
+    }
+    from('../../forge/src/main/resources') {
+        include 'assets/primalpottery/models/block/pottery.json', 'assets/primalpottery/models/item/pottery.json',
+                'assets/primalpottery/textures/block/pottery_inks.png', 'assets/primalpottery/textures/block/paint_sheet.png'
+    }
+}
+
+sourceSets.test {
+    java.srcDir file('../../core/src/testFixtures/java')
+    resources.srcDir file('../../core/src/testFixtures/resources')
+}
+test {
+    useJUnitPlatform()
+    workingDir layout.buildDirectory.get().asFile
+}
+
+ext.potteryAssets = file('../../src/main/resources/assets/primalpottery')
+apply from: '../../forge/shared/wheel-models.gradle'
+
+apply from: '../../forge/shared/dining.gradle'
+
+apply from: '../../forge/shared/painting.gradle'

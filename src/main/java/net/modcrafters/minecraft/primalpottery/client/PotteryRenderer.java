@@ -11,6 +11,7 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.renderer.BiomeColors;
 import net.minecraft.core.Direction;
+import net.minecraft.world.phys.Vec3;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.properties.BlockStateProperties;
 import net.minecraft.world.level.block.state.properties.DoubleBlockHalf;
@@ -109,6 +110,7 @@ public final class PotteryRenderer implements BlockEntityRenderer<PotteryBlockEn
             net.minecraft.client.renderer.SubmitNodeCollector collector,
             net.minecraft.client.renderer.state.level.CameraRenderState camera
     ) {
+        Vec3 eye = localEye(camera.pos, state.blockPos);
         PlacedPot[] bodies = bodies(state.slots, state.lids);
         List<FluidDraw> draws = fluids(bodies, state.slots, state.contents);
         boolean solidFluid = has(draws, true);
@@ -123,7 +125,7 @@ public final class PotteryRenderer implements BlockEntityRenderer<PotteryBlockEn
                     poseStack,
                     net.minecraft.client.renderer.rendertype.RenderTypes.entityCutoutCull(Sprites.blocks()),
                     (pose, buffer) -> {
-                        drawClay(bodies, state.lids, state.dyes, buffer, pose, state.lightCoords);
+                        drawClay(eye, bodies, state.lids, state.dyes, buffer, pose, state.lightCoords);
                         drawSoil(state.plantings, buffer, pose, state.lightCoords);
                         drawFluids(draws, buffer, pose, state.lightCoords, true);
                     }
@@ -133,7 +135,7 @@ public final class PotteryRenderer implements BlockEntityRenderer<PotteryBlockEn
             if (body != null && body.tile != null) {
                 collector.submitCustomGeometry(poseStack,
                         net.minecraft.client.renderer.rendertype.RenderTypes.entityCutoutCull(body.tile.page().texture),
-                        (pose, buffer) -> Sprites.drawPaint(body.paint, body.tile, buffer, pose, state.lightCoords));
+                        (pose, buffer) -> Sprites.drawPaint(body.paint.visibleFrom(eye), body.tile, buffer, pose, state.lightCoords, false));
             }
         }
         if (translucent) {
@@ -196,6 +198,7 @@ public final class PotteryRenderer implements BlockEntityRenderer<PotteryBlockEn
             int light,
             int overlay
     ) {
+        Vec3 eye = localEye(net.minecraft.client.Minecraft.getInstance().gameRenderer.getMainCamera().getPosition(), blockEntity.getBlockPos());
         var slots = blockEntity.slots();
         var lids = blockEntity.lids();
         PlacedPot[] bodies = bodies(slots, lids);
@@ -210,14 +213,14 @@ public final class PotteryRenderer implements BlockEntityRenderer<PotteryBlockEn
         poseStack.scale(1 / 32.0F, 1 / 32.0F, 1 / 32.0F);
         if (occupied(slots) || solidFluid) {
             var buffer = buffers.getBuffer(net.minecraft.client.renderer.RenderType.entityCutout(Sprites.blocks()));
-            drawClay(bodies, lids, blockEntity.dyes(), buffer, poseStack.last(), light);
+            drawClay(eye, bodies, lids, blockEntity.dyes(), buffer, poseStack.last(), light);
             drawSoil(plantings, buffer, poseStack.last(), light);
             drawFluids(draws, buffer, poseStack.last(), light, true);
         }
         for (PlacedPot body : bodies) {
             if (body != null && body.tile != null) {
                 var type = net.minecraft.client.renderer.RenderType.entityCutout(body.tile.page().texture);
-                Sprites.drawPaint(body.paint, body.tile, buffers.getBuffer(type), poseStack.last(), light);
+                Sprites.drawPaint(body.paint.visibleFrom(eye), body.tile, buffers.getBuffer(type), poseStack.last(), light, false);
             }
         }
         if (translucent) {
@@ -424,9 +427,9 @@ public final class PotteryRenderer implements BlockEntityRenderer<PotteryBlockEn
     private final Map<Pottery, PlacedPot[]> placed = new WeakHashMap<>();
 
     private static final class PlacedPot {
-        final Mesh vessel;
-        Mesh lid;
-        Mesh paint;
+        final PlacedFaces vessel;
+        PlacedFaces lid;
+        PlacedFaces paint;
         PaintAtlas.Tile tile;
 
         private Mesh fluid;
@@ -448,11 +451,10 @@ public final class PotteryRenderer implements BlockEntityRenderer<PotteryBlockEn
         }
 
         PlacedPot(Pottery pottery, double x, double z, double width) {
-            vessel = Mesh.placedVessel(x, z, pottery, width);
+            Mesh clay = Mesh.placedVessel(x, z, pottery, width);
+            vessel = clay.placedFaces();
             if (!FacePaint.EMPTY.equals(pottery.paint())) {
-                paint = PotteryPaint.overlay(vessel, x, 0, z, pottery);
-                // Plate paint is generated from the unscaled profile, vessel paint from the mesh.
-                if (pottery.isPlate() && width != 1) paint.scaleWidth(x, z, width);
+                paint = clay.paintSurface(x, 0, z, pottery, width).placedFaces();
                 tile = PaintAtlas.acquire(pottery.paint());
             }
         }
@@ -479,7 +481,7 @@ public final class PotteryRenderer implements BlockEntityRenderer<PotteryBlockEn
                         lid.fitSprite();
                         if (i >= PotteryBlockEntity.CORNERS) lid.scaleWidth(x, z, PotteryBlockEntity.PLATE_SCALE);
                     }
-                    positions[i].lid = lid;
+                    positions[i].lid = lid.placedFaces();
                 }
             }
             result[i] = positions[i];
@@ -487,13 +489,20 @@ public final class PotteryRenderer implements BlockEntityRenderer<PotteryBlockEn
         return result;
     }
 
+    private static Vec3 localEye(Vec3 camera, BlockPos block) {
+        return camera.subtract(block.getX(), block.getY(), block.getZ()).scale(32);
+    }
+
     private static void drawClay(
-            PlacedPot[] bodies, boolean[] lids, String[] dyes, com.mojang.blaze3d.vertex.VertexConsumer buffer, PoseStack.Pose pose, int light
+            Vec3 eye, PlacedPot[] bodies, boolean[] lids, String[] dyes, com.mojang.blaze3d.vertex.VertexConsumer buffer, PoseStack.Pose pose, int light
     ) {
         for (int i = 0; i < bodies.length; i++) {
             PlacedPot body = bodies[i];
             if (body != null) {
-                Sprites.draw(body.vessel, lids[i] ? body.lid : null, buffer, pose, light, Sprites.clayTexture(dyes[i]), Sprites.dyeTint(dyes[i]));
+                var sprite = Sprites.sprite(Sprites.clayTexture(dyes[i]));
+                int tint = Sprites.dyeTint(dyes[i]);
+                Sprites.drawPlacedClay(body.vessel.visibleFrom(eye), buffer, pose, light, sprite, tint);
+                if (lids[i]) Sprites.drawPlacedClay(body.lid.visibleFrom(eye), buffer, pose, light, sprite, tint);
             }
         }
     }

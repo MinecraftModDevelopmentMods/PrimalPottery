@@ -1,0 +1,27 @@
+// The item shows the entire wheel. In the world, the frame is static and the shaft turns.
+def wheelModel = new File(project.ext.potteryAssets, 'models/block/pottery_wheel.json')
+def output = file("$buildDir/generated/wheel-models")
+def generateModels = tasks.register('generateWheelModels') {
+    inputs.file(wheelModel)
+    outputs.dir(output)
+    doLast {
+        def model = new groovy.json.JsonSlurper().parse(wheelModel)
+        model.textures.particle = model.textures.wheel
+        def rotating = ['Kickwheel', 'Spindle', 'Throwing head']
+        def parts = model.elements.groupBy { rotating.contains(it.name) }
+        def models = ['pottery_wheel': model.elements, 'wheel_frame': parts[false], 'wheel_rotor': parts[true]]
+        def folder = new File(output, 'assets/primalpottery/models/block')
+        folder.mkdirs()
+        models.each { name, elements ->
+            new File(folder, name + '.json').text = groovy.json.JsonOutput.toJson(model + [elements: elements])
+        }
+    }
+}
+processResources {
+    dependsOn generateModels
+    from(output)
+    from(project.ext.potteryAssets) {
+        include 'models/item/pottery_wheel.json', 'textures/block/pottery_wheel.png'
+        into 'assets/primalpottery'
+    }
+}

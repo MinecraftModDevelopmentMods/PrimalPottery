@@ -1,0 +1,24 @@
+// Display-check sources are injected only for test runs. Pass -Puncapped to time hardware beyond the CI frame limit.
+gradle.beforeProject { p ->
+    if (p.path == ':forge') p.afterEvaluate {
+        p.sourceSets.main.java.srcDir(p.rootProject.file('core/src/testFixtures/java'))
+        p.sourceSets.main.resources.srcDir(p.rootProject.file('core/src/testFixtures/resources'))
+        p.sourceSets.main.java.srcDir(p.rootProject.file('.github/forge-display-check/1.20.1'))
+        p.sourceSets.main.java.srcDir(p.rootProject.file('.github/forge-display-check/common'))
+        p.legacyForge.runs.client {
+            systemProperty 'potterycheck.uncapped', p.hasProperty('uncapped').toString()
+            gameDirectory = p.rootProject.file('build/display-check')
+            programArguments.addAll '--width', '854', '--height', '480'
+        }
+    }
+    if (p == p.rootProject && p.name == 'primalpottery-forge-1.12.2') p.afterEvaluate {
+        p.sourceSets.main.java.srcDir(p.file('../../.github/forge-display-check/1.12.2'))
+        p.sourceSets.main.java.srcDir(p.file('../../.github/forge-display-check/common'))
+        p.minecraft.runs.client {
+            property 'potterycheck.uncapped', p.hasProperty('uncapped').toString()
+            workingDirectory p.file('../../build/display-check')
+            args '--width','854','--height','480'
+            mods { primalpottery { source p.sourceSets.main } }
+        }
+    }
+}
