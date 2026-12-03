@@ -7,8 +7,14 @@ import net.minecraft.nbt.JsonToNBT;
 import net.minecraft.nbt.NBTTagCompound;
 import net.modcrafters.minecraft.primalpottery.pottery.StackProfileContract;
 import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.Test;
 
 class ForgeStackProfileTest extends StackProfileContract<ItemStack, NBTTagCompound> {
+    @Test
+    void savedStackCompatibility() throws Exception {
+        verifySavedProfiles();
+    }
+
     @BeforeAll
     static void bootstrap() {
         Bootstrap.register();

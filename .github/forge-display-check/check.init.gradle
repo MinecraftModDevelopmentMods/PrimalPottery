@@ -1,6 +1,8 @@
 // Display-check sources are injected only for test runs. Pass -Puncapped to time hardware beyond the CI frame limit.
 gradle.beforeProject { p ->
     if (p.path == ':forge') p.afterEvaluate {
+        p.sourceSets.main.java.srcDir(p.rootProject.file('core/src/testFixtures/java'))
+        p.sourceSets.main.resources.srcDir(p.rootProject.file('core/src/testFixtures/resources'))
         p.sourceSets.main.java.srcDir(p.rootProject.file('.github/forge-display-check/1.20.1'))
         p.sourceSets.main.java.srcDir(p.rootProject.file('.github/forge-display-check/common'))
         p.legacyForge.runs.client {

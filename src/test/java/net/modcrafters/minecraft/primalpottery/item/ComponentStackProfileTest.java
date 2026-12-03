@@ -18,6 +18,11 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 
 class ComponentStackProfileTest extends StackProfileContract<ItemStack, CompoundTag> {
+    @Test
+    void savedStackCompatibility() throws Exception {
+        verifySavedProfiles();
+    }
+
     @BeforeAll
     static void bootstrap() {
         SharedConstants.tryDetectVersion();

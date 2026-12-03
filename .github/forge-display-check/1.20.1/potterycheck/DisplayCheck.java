@@ -45,10 +45,11 @@ public final class DisplayCheck {
     private static final FrameReport frames = new FrameReport();
     private static final String WORLD = "painted-pot-display";
 
-    @SubscribeEvent public static void tick(TickEvent.ClientTickEvent event) {
+    @SubscribeEvent public static void tick(TickEvent.ClientTickEvent event) throws Exception {
         if (event.phase != TickEvent.Phase.END) return;
         Minecraft mc = Minecraft.getInstance();
         if (!opening && mc.screen instanceof TitleScreen && mc.getOverlay() == null) {
+            new ForgeStackProfileCheck().verifySavedProfiles();
             opening = true;
             mc.options.framerateLimit().set(30);
             mc.options.pauseOnLostFocus = false;
