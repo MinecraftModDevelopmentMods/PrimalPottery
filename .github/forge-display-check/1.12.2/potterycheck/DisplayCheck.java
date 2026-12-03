@@ -35,6 +35,7 @@ public final class DisplayCheck {
     private static final ForgeTemplateCheck templates = new ForgeTemplateCheck();
     private static final PaintingClientCheck painting = new PaintingClientCheck();
     private static final WheelClientCheck wheel = new WheelClientCheck();
+    private static final PlacementClientCheck sharedPlacement = new PlacementClientCheck();
     private static boolean opening;
     private static boolean placed;
     private static int ticks;
@@ -61,7 +62,8 @@ public final class DisplayCheck {
             return;
         }
         if (mc.player == null || mc.world == null || ++ticks < 40) return;
-        if (!templates.tick() || !wheel.tick(mc) || !VesselClientCheck.tick(mc) || !painting.tick(mc) || !DiningClientCheck.tick(mc)) return;
+        if (!templates.tick() || !wheel.tick(mc) || !VesselClientCheck.tick(mc) || !sharedPlacement.tick(mc)
+                || !painting.tick(mc) || !DiningClientCheck.tick(mc)) return;
         if (!placed) {
             placed = true;
             mc.gameSettings.hideGUI = true;
@@ -98,6 +100,7 @@ public final class DisplayCheck {
         if (referenceStarted != 0) {
             if (mc.player.posX > 39 && System.nanoTime() - referenceStarted > 4_000_000_000L) {
                 screenshot(mc, "reference.png");
+                InventoryIconCheck.verify(mc);
                 mc.shutdown();
             }
             return;

@@ -3,13 +3,13 @@ package net.modcrafters.minecraft.primalpottery.legacy.client;
 import net.modcrafters.minecraft.primalpottery.legacy.PaintedPotEntity;
 import net.modcrafters.minecraft.primalpottery.legacy.PaintingRegistration;
 import net.modcrafters.minecraft.primalpottery.legacy.PotBounds;
+import net.modcrafters.minecraft.primalpottery.legacy.PotteryBlockItem;
 import net.modcrafters.minecraft.primalpottery.pottery.Pottery;
 import net.modcrafters.minecraft.primalpottery.pottery.PotteryLayout;
 import net.minecraft.client.renderer.GlStateManager;
 import net.minecraft.client.renderer.RenderGlobal;
 import net.minecraft.entity.player.EntityPlayer;
 import net.minecraft.item.ItemStack;
-import net.minecraft.tileentity.TileEntity;
 import net.minecraft.util.EnumFacing;
 import net.minecraft.util.math.*;
 import net.minecraftforge.client.event.DrawBlockHighlightEvent;
@@ -26,17 +26,14 @@ public final class PlacementOutline {
         if (!PaintingRegistration.isPot(held) || hit.typeOfHit != RayTraceResult.Type.BLOCK) return;
         BlockPos pos = hit.getBlockPos();
         EnumFacing face = hit.sideHit;
-        TileEntity entity = player.world.getTileEntity(pos);
-        if (!(entity instanceof PaintedPotEntity)) {
-            if (face != EnumFacing.UP) return;
-            pos = pos.up();
-            entity = player.world.getTileEntity(pos);
-        }
+        PaintedPotEntity pottery = PotteryBlockItem.existingAt(player.world, pos, face);
+        if (pottery == null && face != EnumFacing.UP) return;
+        pos = pottery == null ? pos.up() : pottery.getPos();
         double x = hit.hitVec.x - pos.getX() - face.getDirectionVec().getX() * 1e-6;
         double z = hit.hitVec.z - pos.getZ() - face.getDirectionVec().getZ() * 1e-6;
         Pottery shape = PaintedPotEntity.fromStack(held);
-        int slot = entity instanceof PaintedPotEntity
-                ? ((PaintedPotEntity) entity).layout().destination(shape, x, z, player.isSneaking(), face.getDirectionVec().getX(), face.getDirectionVec().getZ())
+        int slot = pottery != null
+                ? pottery.layout().destination(shape, x, z, player.isSneaking(), face.getDirectionVec().getX(), face.getDirectionVec().getZ())
                 : PotteryLayout.preferred(shape, x, z);
         if (slot < 0) return;
         float partial = event.getPartialTicks();

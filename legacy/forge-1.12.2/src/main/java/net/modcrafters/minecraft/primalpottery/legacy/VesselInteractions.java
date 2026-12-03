@@ -69,7 +69,7 @@ public final class VesselInteractions {
         if (PaintedPotEntity.fromStack(pot).isPlate()) return EnumActionResult.PASS;
         EnumActionResult fill = fillLookedAt(player, hand);
         if (fill != EnumActionResult.PASS) return fill;
-        if (player.world.isRemote) VesselScreen.open(hand, null, -1, pot);
+        if (player.world.isRemote) VesselScreen.openHeld(hand, pot);
         return EnumActionResult.SUCCESS;
     }
 
@@ -130,6 +130,7 @@ public final class VesselInteractions {
         ItemStack held = player.getHeldItem(hand);
         if (held.isEmpty() && hand == EnumHand.MAIN_HAND && !player.isSneaking()) {
             ItemStack offhand = player.getHeldItem(EnumHand.OFF_HAND);
+            if (offhand.getItem() instanceof PotteryBlockItem) return false;
             if (offhand.getItem() instanceof ItemBlock) {
                 Block offer = ((ItemBlock) offhand.getItem()).getBlock();
                 if (PlanterPlants.soil(offer) || PlanterPlants.accepts(pottery.layout().at(slot).size(), offer, offhand.getMetadata())) held = offhand;

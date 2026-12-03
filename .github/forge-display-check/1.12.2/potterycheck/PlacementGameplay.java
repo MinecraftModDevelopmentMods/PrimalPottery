@@ -13,7 +13,7 @@ import net.modcrafters.minecraft.primalpottery.pottery.Pottery;
 
 /** Exercises shared footprints through the block item and survival harvest, and tests hopper-style furnace input. */
 final class PlacementGameplay {
-    private static final BlockPos SITE = WheelGameplay.BASE.west(2);
+    static final BlockPos SITE = WheelGameplay.BASE.west(2);
     private static final BlockPos OVEN = WheelGameplay.BASE.east(2);
     private static final Pottery FIRST = Pottery.jug().withHeight(10);
     private static final Pottery SECOND = Pottery.jug().withHeight(14);

@@ -1,6 +1,7 @@
 package net.modcrafters.minecraft.primalpottery.legacy.client;
 
 import net.modcrafters.minecraft.primalpottery.legacy.PaintedPotEntity;
+import net.modcrafters.minecraft.primalpottery.legacy.PotteryBlockItem;
 import net.modcrafters.minecraft.primalpottery.legacy.VesselChannel;
 import net.modcrafters.minecraft.primalpottery.legacy.VesselInteractions;
 import net.modcrafters.minecraft.primalpottery.legacy.VesselData;
@@ -14,6 +15,7 @@ import net.minecraft.client.resources.I18n;
 import net.minecraft.item.ItemStack;
 import net.minecraft.util.EnumHand;
 import net.minecraft.util.math.BlockPos;
+import net.minecraft.util.math.RayTraceResult;
 
 public final class VesselScreen extends GuiScreen {
     private final EnumHand hand;
@@ -34,6 +36,21 @@ public final class VesselScreen extends GuiScreen {
     }
     public static void open(EnumHand hand, BlockPos pos, int slot, ItemStack stack) {
         Minecraft.getMinecraft().displayGuiScreen(new VesselScreen(hand, pos, slot, stack));
+    }
+    public static void openHeld(EnumHand hand, ItemStack stack) {
+        Minecraft client = Minecraft.getMinecraft();
+        RayTraceResult hit = client.objectMouseOver;
+        // Minecraft also calls item-in-air use after an occupied slot rejects placement.
+        if (hit != null && hit.typeOfHit == RayTraceResult.Type.BLOCK
+                && PotteryBlockItem.existingAt(client.world, hit.getBlockPos(), hit.sideHit) != null) return;
+        open(hand, null, -1, stack);
+    }
+    /** These two screen-owned copies share one camera so their sizes and positions match. */
+    static boolean isPreviewStack(ItemStack stack) {
+        GuiScreen screen = Minecraft.getMinecraft().currentScreen;
+        if (!(screen instanceof VesselScreen)) return false;
+        VesselScreen vessel = (VesselScreen) screen;
+        return stack == vessel.preview || stack == vessel.detachedLid;
     }
     private String label() {
         return I18n.format(VesselData.lid(preview) ? "gui.primalpottery.lid.remove" : "gui.primalpottery.lid.put_on");

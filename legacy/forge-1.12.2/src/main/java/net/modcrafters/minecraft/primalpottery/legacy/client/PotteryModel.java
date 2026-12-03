@@ -42,16 +42,20 @@ public final class PotteryModel extends BakedModelWrapper<IBakedModel> {
     private static final ResourceLocation PAINT_SHEET = new ResourceLocation("primalpottery", "block/paint_sheet");
     private final PotteryQuads bakery;
     private final List<BakedQuad> item;
+    private final InventoryPotteryTransform inventory;
     private final ItemOverrideList overrides = new ItemOverrideList(Collections.emptyList()) {
         @Override public IBakedModel handleItemState(IBakedModel model, ItemStack stack, World world, EntityLivingBase entity) {
-            return new PotteryModel(originalModel, bakery, VesselModels.append(bakery.model(PaintedPotEntity.fromStack(stack), PaintingRegistration.tint(stack)), stack, PotteryLayout.CENTER));
+            List<BakedQuad> body = bakery.model(PaintedPotEntity.fromStack(stack), PaintingRegistration.tint(stack));
+            return new PotteryModel(originalModel, bakery, VesselModels.append(body, stack, PotteryLayout.CENTER),
+                    VesselScreen.isPreviewStack(stack) ? null : inventory);
         }
     };
 
-    private PotteryModel(IBakedModel base, PotteryQuads bakery, List<BakedQuad> item) {
+    private PotteryModel(IBakedModel base, PotteryQuads bakery, List<BakedQuad> item, InventoryPotteryTransform inventory) {
         super(base);
         this.bakery = bakery;
         this.item = item;
+        this.inventory = inventory;
     }
 
     @SubscribeEvent public static void register(ModelRegistryEvent event) {
@@ -85,7 +89,8 @@ public final class PotteryModel extends BakedModelWrapper<IBakedModel> {
                 new ModelResourceLocation(PrimalPotteryForge.RAW.getRegistryName(), "inventory")}) {
             IBakedModel base = event.getModelRegistry().getObject(key);
             PotteryQuads bakery = new PotteryQuads(base.getParticleTexture(), inks, sheet, Minecraft.getMinecraft().getTextureMapBlocks().getAtlasSprite("primalpottery:block/dyed_clay"));
-            event.getModelRegistry().putObject(key, new PotteryModel(base, bakery, bakery.model(PaintedVessel.SAMPLE)));
+            InventoryPotteryTransform inventory = new InventoryPotteryTransform(base.handlePerspective(ItemCameraTransforms.TransformType.GUI).getRight());
+            event.getModelRegistry().putObject(key, new PotteryModel(base, bakery, bakery.model(PaintedVessel.SAMPLE), inventory));
         }
     }
 
@@ -107,6 +112,7 @@ public final class PotteryModel extends BakedModelWrapper<IBakedModel> {
     @Override public ItemOverrideList getOverrides() { return overrides; }
 
     @Override public Pair<? extends IBakedModel, Matrix4f> handlePerspective(ItemCameraTransforms.TransformType type) {
+        if (type == ItemCameraTransforms.TransformType.GUI && inventory != null) return Pair.of(this, inventory.forMesh(item));
         return Pair.of(this, originalModel.handlePerspective(type).getRight());
     }
 

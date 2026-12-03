@@ -10,7 +10,6 @@ import net.minecraft.item.ItemStack;
 import net.minecraft.util.EnumHand;
 import net.minecraft.server.MinecraftServer;
 import net.modcrafters.minecraft.primalpottery.legacy.VesselData;
-import net.modcrafters.minecraft.primalpottery.legacy.VesselInteractions;
 import net.modcrafters.minecraft.primalpottery.legacy.client.VesselScreen;
 import net.modcrafters.minecraft.primalpottery.legacy.client.VesselModels;
 import net.modcrafters.minecraft.primalpottery.pottery.PotteryLayout;
@@ -45,7 +44,9 @@ final class VesselClientCheck {
                 break;
             case OPEN:
                 if (VesselData.amount(held) <= 0) return false;
-                VesselInteractions.useHeld(client.player, HAND);
+                client.player.rotationPitch = -90;
+                client.entityRenderer.getMouseOver(1);
+                client.playerController.processRightClick(client.player, client.world, HAND);
                 break;
             case CLOSE_LID:
                 if (!(client.currentScreen instanceof VesselScreen)) return false;
