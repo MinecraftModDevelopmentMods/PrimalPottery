@@ -4,6 +4,7 @@
 # is the jar for that loader. GitHub gets one release with all six attached.
 # Usage:
 #   release-publish.sh check-env
+#   release-publish.sh check-catalog <versions.json> <types.json>
 #   release-publish.sh classify <jars-dir> <version>
 #   release-publish.sh upload <version> <changelog-file> <jars-dir>
 set -euo pipefail
@@ -61,8 +62,15 @@ http_code() {
   printf '%s' "$code"
 }
 
-curseforge_game_versions() {
-  python3 "$here/curseforge-version-ids.py" "$versions_file" "$types_file" "$@"
+resolve_catalog() {
+  local versions_file=$1 types_file=$2 target loader game java suffix ids
+  catalog_ids=()
+  for target in "${targets[@]}"; do
+    read -r loader game java suffix <<< "$target"
+    ids=$(python3 "$here/curseforge-version-ids.py" "$versions_file" "$types_file" "$game" "$loader" "Java $java")
+    catalog_ids+=("$ids")
+    echo "$loader $game (Java $java) -> $ids"
+  done
 }
 
 modrinth_upload() {
@@ -211,23 +219,18 @@ upload() {
     cat "$work/versions.json" >&2
     exit 1
   }
-  versions_file=$work/versions.json
-  types_file=$work/types.json
-  code=$(http_code "$types_file" \
+  code=$(http_code "$work/types.json" \
     -H "X-Api-Token: ${CURSEFORGE_TOKEN}" \
     https://minecraft.curseforge.com/api/game/version-types)
   [[ "$code" == 200 ]] || {
     echo "CurseForge game version types returned ${code}" >&2
-    cat "$types_file" >&2
+    cat "$work/types.json" >&2
     exit 1
   }
 
   # Resolve every target before the first upload, so a catalog error cannot
   # leave a release published only on Modrinth.
-  for target in "${targets[@]}"; do
-    read -r loader game java suffix <<< "$target"
-    catalog_ids+=("$(curseforge_game_versions "$game" "$loader" "Java $java")")
-  done
+  resolve_catalog "$work/versions.json" "$work/types.json"
 
   code=$(http_code "$work/files.json" \
     -H "X-Api-Token: ${CURSEFORGE_TOKEN}" \
@@ -250,11 +253,15 @@ upload() {
   github_release "$TAG" "${jar_paths[@]}"
 }
 
-[[ $# -ge 1 ]] || die "Usage: release-publish.sh check-env|classify|upload ..."
+[[ $# -ge 1 ]] || die "Usage: release-publish.sh check-env|check-catalog|classify|upload ..."
 cmd=$1
 shift
 case "$cmd" in
   check-env) check_env ;;
+  check-catalog)
+    [[ $# -eq 2 ]] || die "Usage: release-publish.sh check-catalog <versions.json> <types.json>"
+    resolve_catalog "$1" "$2"
+    ;;
   classify)
     [[ $# -eq 2 ]] || die "Usage: release-publish.sh classify <jars-dir> <version>"
     classify "$1" "$2"
