@@ -1,5 +1,7 @@
 package net.modcrafters.minecraft.primalpottery.legacy;
 
+import java.util.EnumMap;
+import net.modcrafters.minecraft.primalpottery.template.TemplateKind;
 import net.minecraft.block.Block;
 import net.minecraft.item.Item;
 import net.minecraft.item.ItemBlock;
@@ -16,7 +18,14 @@ public final class PrimalPotteryForge {
     public static final ResourceLocation ID = new ResourceLocation("primalpottery", "pottery");
     public static final PaintedPotBlock POT = new PaintedPotBlock();
 
+    private static final EnumMap<TemplateKind, Item> TEMPLATES = new EnumMap<>(TemplateKind.class);
+
+    public static Item template(TemplateKind kind) {
+        return TEMPLATES.get(kind);
+    }
+
     @Mod.EventHandler public void setup(FMLPreInitializationEvent event) {
+        TemplateChannel.register();
         GameRegistry.registerTileEntity(PaintedPotEntity.class, ID);
     }
 
@@ -25,6 +34,11 @@ public final class PrimalPotteryForge {
     }
 
     @SubscribeEvent public static void registerItems(RegistryEvent.Register<Item> event) {
+        for (TemplateKind kind : TemplateKind.values()) {
+            Item template = new ForgeTemplateItem(kind);
+            TEMPLATES.put(kind, template);
+            event.getRegistry().register(template);
+        }
         event.getRegistry().register(new ItemBlock(POT).setRegistryName(ID).setMaxStackSize(1));
     }
 }

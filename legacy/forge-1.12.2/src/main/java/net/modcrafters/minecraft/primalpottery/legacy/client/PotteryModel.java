@@ -29,6 +29,7 @@ import net.minecraftforge.fml.relauncher.Side;
 import net.modcrafters.minecraft.primalpottery.legacy.PaintedPotBlock;
 import net.modcrafters.minecraft.primalpottery.legacy.PaintedPotEntity;
 import net.modcrafters.minecraft.primalpottery.legacy.PrimalPotteryForge;
+import net.modcrafters.minecraft.primalpottery.template.TemplateKind;
 import net.modcrafters.minecraft.primalpottery.pottery.PaintedVessel;
 import net.modcrafters.minecraft.primalpottery.pottery.Pottery;
 import org.apache.commons.lang3.tuple.Pair;
@@ -52,6 +53,10 @@ public final class PotteryModel extends BakedModelWrapper<IBakedModel> {
     }
 
     @SubscribeEvent public static void register(ModelRegistryEvent event) {
+        for (TemplateKind kind : TemplateKind.values()) {
+            ModelLoader.setCustomModelResourceLocation(PrimalPotteryForge.template(kind), 0,
+                    new ModelResourceLocation(new ResourceLocation("primalpottery", kind.id), "inventory"));
+        }
         ModelLoader.setCustomModelResourceLocation(Item.getItemFromBlock(PrimalPotteryForge.POT), 0,
                 new ModelResourceLocation(PrimalPotteryForge.ID, "inventory"));
     }

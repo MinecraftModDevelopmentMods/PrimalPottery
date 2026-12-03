@@ -32,6 +32,7 @@ import net.modcrafters.minecraft.primalpottery.legacy.PrimalPotteryForge;
 // Runs only in the disposable display-check world.
 public final class DisplayCheck {
     private static final Pottery CHECKER = checkerboardJug();
+    private static final ForgeTemplateCheck templates = new ForgeTemplateCheck();
     private static boolean opening;
     private static boolean placed;
     private static int ticks;
@@ -41,7 +42,7 @@ public final class DisplayCheck {
     private static final FrameReport frames = new FrameReport();
     private static final String WORLD = "painted-pot-display";
 
-    @SubscribeEvent public static void tick(TickEvent.ClientTickEvent event) {
+    @SubscribeEvent public static void tick(TickEvent.ClientTickEvent event) throws Exception {
         if (event.phase != TickEvent.Phase.END) return;
         Minecraft mc = Minecraft.getMinecraft();
         if (!opening && mc.currentScreen instanceof GuiMainMenu) {
@@ -58,6 +59,7 @@ public final class DisplayCheck {
             return;
         }
         if (mc.player == null || mc.world == null || ++ticks < 40) return;
+        if (!templates.tick()) return;
         if (!placed) {
             placed = true;
             mc.gameSettings.hideGUI = true;
@@ -160,7 +162,7 @@ public final class DisplayCheck {
         });
     }
 
-    private static void screenshot(Minecraft mc, String name) throws Exception {
+    static void screenshot(Minecraft mc, String name) throws Exception {
         ScreenShotHelper.saveScreenshot(new File("."), name, mc.displayWidth, mc.displayHeight, mc.getFramebuffer());
     }
 }

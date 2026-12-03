@@ -1,7 +1,6 @@
 package net.modcrafters.minecraft.primalpottery.item;
 
 import net.modcrafters.minecraft.primalpottery.pottery.PotteryTags;
-import java.util.ArrayList;
 import java.util.List;
 import java.util.function.Consumer;
 import net.minecraft.nbt.CompoundTag;
@@ -16,7 +15,7 @@ import net.minecraft.world.item.context.UseOnContext;
 import net.minecraft.world.level.Level;
 import net.modcrafters.minecraft.primalpottery.client.TemplateScreen;
 import net.modcrafters.minecraft.primalpottery.pottery.Pottery;
-import net.modcrafters.minecraft.primalpottery.pottery.PotteryDisc;
+import net.modcrafters.minecraft.primalpottery.pottery.PotteryTemplates;
 //? if >=26.1
 import net.minecraft.world.item.component.TooltipDisplay;
 //? if <26.1
@@ -39,24 +38,7 @@ public final class TemplateItem extends Item {
     }
 
     public static Pottery fresh(Pottery.Size size) {
-        // Sample the starter jug into one editable ring per unit of clay.
-        List<PotteryDisc> jug = Pottery.jug().discs();
-        double height = jug.stream().mapToDouble(PotteryDisc::height).sum();
-        double widest = jug.stream().mapToDouble(PotteryDisc::radius).max().orElseThrow();
-        double scale = size.radius() / widest;
-        List<PotteryDisc> rings = new ArrayList<>(size.units);
-        int index = 0;
-        double end = jug.getFirst().height();
-        for (int row = 0; row < size.units; row++) {
-            double y = (row + 0.5) * height / size.units;
-            while (y >= end && index + 1 < jug.size()) {
-                end += jug.get(++index).height();
-            }
-            PotteryDisc disc = jug.get(index);
-            rings.add(new PotteryDisc(1, disc.radius() * scale, disc.innerRadius() * scale));
-        }
-        Pottery.sealTemplate(rings);
-        return new Pottery(size, rings);
+        return PotteryTemplates.fresh(size);
     }
 
     public static void write(ItemStack stack, Pottery pottery) {

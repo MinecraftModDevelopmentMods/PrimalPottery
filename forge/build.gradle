@@ -14,8 +14,13 @@ jar {
     from(project(':core').sourceSets.main.output)
     from(rootProject.file('LICENSE'))
 }
+sourceSets.main.java.srcDir 'shared/src/main/java'
+
 processResources {
-    from(rootProject.file('src/main/resources')) { include 'assets/primalpottery/textures/block/fired_clay.png' }
+    from(rootProject.file('src/main/resources')) { include 'assets/primalpottery/textures/block/fired_clay.png',
+                'assets/primalpottery/textures/item/*pottery_template.png',
+                'assets/primalpottery/textures/gui/template_editor.png',
+                'assets/primalpottery/models/item/*pottery_template.json' }
 }
 
 legacyForge {

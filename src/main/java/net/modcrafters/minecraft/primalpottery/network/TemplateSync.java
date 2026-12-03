@@ -1,6 +1,5 @@
 package net.modcrafters.minecraft.primalpottery.network;
 
-import java.util.ArrayList;
 import java.util.List;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.player.Player;
@@ -9,6 +8,7 @@ import net.modcrafters.minecraft.primalpottery.item.ModItems;
 import net.modcrafters.minecraft.primalpottery.item.TemplateItem;
 import net.modcrafters.minecraft.primalpottery.pottery.Pottery;
 import net.modcrafters.minecraft.primalpottery.pottery.PotteryDisc;
+import net.modcrafters.minecraft.primalpottery.pottery.PotteryTemplates;
 
 /** The server saves the profile and turns a raw template into a blueprint. */
 public final class TemplateSync {
@@ -30,12 +30,8 @@ public final class TemplateSync {
         InteractionHand hand = mainHand ? InteractionHand.MAIN_HAND : InteractionHand.OFF_HAND;
         ItemStack stack = player.getItemInHand(hand);
         Pottery.Size size = TemplateItem.size(stack);
-        if (!Pottery.validProfile(size, discs)) {
-            return;
-        }
-        List<PotteryDisc> rings = new ArrayList<>(discs);
-        Pottery.sealTemplate(rings);
-        Pottery template = new Pottery(size, rings);
+        Pottery template = PotteryTemplates.stamp(size, discs);
+        if (template == null) return;
         if (stack.is(ModItems.RAW_TEMPLATE) || stack.is(ModItems.LARGE_RAW_TEMPLATE)) {
             ItemStack blueprint = new ItemStack(size == Pottery.Size.LARGE ? ModItems.LARGE_BLUEPRINT : ModItems.BLUEPRINT);
             TemplateItem.write(blueprint, template);

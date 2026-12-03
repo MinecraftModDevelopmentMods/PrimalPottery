@@ -35,6 +35,7 @@ import net.minecraftforge.registries.ForgeRegistries;
 // Runs only in the disposable display-check world.
 public final class DisplayCheck {
     private static final Pottery CHECKER = checkerboardJug();
+    private static final ForgeTemplateCheck templates = new ForgeTemplateCheck();
     private static boolean opening;
     private static boolean placed;
     private static int ticks;
@@ -60,6 +61,7 @@ public final class DisplayCheck {
             return;
         }
         if (mc.player == null || mc.level == null || ++ticks < 40) return;
+        if (!templates.tick()) return;
         if (!placed) {
             placed = true;
             mc.options.hideGui = true;
@@ -190,7 +192,7 @@ public final class DisplayCheck {
         });
     }
 
-    private static void screenshot(Minecraft mc, String name) throws Exception {
+    static void screenshot(Minecraft mc, String name) throws Exception {
         try (var image = Screenshot.takeScreenshot(mc.getMainRenderTarget())) { image.writeToFile(new File(name)); }
     }
 }
