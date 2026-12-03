@@ -3,11 +3,14 @@ plugins {
     id 'net.neoforged.moddev.legacyforge'
 }
 
+repositories { mavenCentral() }
 evaluationDependsOn(':core')
 java.toolchain.languageVersion = JavaLanguageVersion.of(17)
 base.archivesName = 'primalpottery-forge-1.20.1'
 dependencies {
     implementation project(':core')
+    testImplementation 'org.junit.jupiter:junit-jupiter:5.12.2'
+    testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
 }
 jar {
     manifest.attributes('Implementation-Version': project.version)
@@ -20,6 +23,7 @@ processResources {
 
 legacyForge {
     version = '1.20.1-47.1.3'
+    addModdingDependenciesTo sourceSets.test
     mods {
         primalpottery {
             sourceSet sourceSets.main
@@ -30,4 +34,13 @@ legacyForge {
         client { client() }
         server { server() }
     }
+}
+
+sourceSets.test {
+    java.srcDir rootProject.file('core/src/testFixtures/java')
+    resources.srcDir rootProject.file('core/src/testFixtures/resources')
+}
+test {
+    useJUnitPlatform()
+    workingDir layout.buildDirectory.get().asFile
 }

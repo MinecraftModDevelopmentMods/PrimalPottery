@@ -19,7 +19,6 @@ import net.minecraft.world.item.TooltipFlag;
 import net.minecraft.world.item.component.CustomData;
 //? if >=26.1
 import net.minecraft.world.item.component.TooltipDisplay;
-import net.modcrafters.minecraft.primalpottery.pottery.Nbt;
 import net.modcrafters.minecraft.primalpottery.pottery.Pottery;
 import org.jspecify.annotations.Nullable;
 
@@ -70,15 +69,7 @@ public class RawPotteryItem extends Item {
         if (!stack.is(ModItems.RAW_POTTERY) || PotteryItem.dye(stack) != null) {
             return null;
         }
-        CompoundTag data = PotteryItem.customData(stack);
-        if (data == null) {
-            return null;
-        }
-        CompoundTag pottery = Nbt.compound(data, "pottery");
-        if (pottery.isEmpty()) {
-            return null;
-        }
-        return PotteryTags.readProfile(pottery);
+        return ComponentPotteryProfiles.INSTANCE.read(stack);
     }
 
     @Override

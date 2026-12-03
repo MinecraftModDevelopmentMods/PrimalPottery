@@ -44,6 +44,8 @@ tasks.named('test', Test) {
 
 // Geometry tests exercise the real PoseStack and arm transforms without launching a client.
 sourceSets.test {
+    java.srcDir rootProject.file('core/src/testFixtures/java')
+    resources.srcDir rootProject.file('core/src/testFixtures/resources')
     compileClasspath += sourceSets.main.compileClasspath
     runtimeClasspath += sourceSets.main.compileClasspath
 }

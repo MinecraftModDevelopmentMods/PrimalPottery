@@ -172,7 +172,7 @@ public class PotteryItem extends BlockItem {
             if (data == null || !data.contains("fluid") && !data.contains("soil")) {
                 Pottery profile = read(stack);
                 if (data == null || !data.contains("pottery")) {
-                    CustomData.update(DataComponents.CUSTOM_DATA, stack, tag -> tag.put("pottery", PotteryTags.save(profile)));
+                    ComponentPotteryProfiles.INSTANCE.write(stack, profile);
                 }
                 stack.set(DataComponents.MAX_STACK_SIZE, profile.size().emptyStackLimit);
             }
@@ -227,14 +227,8 @@ public class PotteryItem extends BlockItem {
 
     /** Copies the pottery compound onto {@code into} when the stack has one. */
     public static void copyPottery(ItemStack stack, CompoundTag into) {
-        CompoundTag data = customData(stack);
-        if (data == null) {
-            return;
-        }
-        CompoundTag pottery = Nbt.compound(data, "pottery");
-        if (!pottery.isEmpty()) {
-            into.put("pottery", pottery.copy());
-        }
+        CompoundTag pottery = ComponentPotteryProfiles.profileTag(stack);
+        if (pottery != null) into.put("pottery", pottery);
     }
 
     public static @Nullable CompoundTag customData(ItemStack stack) {
@@ -256,15 +250,8 @@ public class PotteryItem extends BlockItem {
     }
 
     public static Pottery read(ItemStack stack) {
-        CompoundTag tag = tag(stack);
-        if (tag == null) {
-            return Pottery.display();
-        }
-        CompoundTag pottery = Nbt.compound(tag, "pottery");
-        if (pottery.isEmpty()) {
-            return Pottery.display();
-        }
-        return PotteryTags.load(pottery);
+        Pottery profile = ComponentPotteryProfiles.INSTANCE.read(stack);
+        return profile == null ? Pottery.display() : profile;
     }
 
     public static VesselContents contents(ItemStack stack) {

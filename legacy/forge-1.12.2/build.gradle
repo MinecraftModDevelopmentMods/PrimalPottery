@@ -31,9 +31,12 @@ minecraft {
         }
     }
 }
+repositories { mavenCentral() }
 dependencies {
     minecraft 'net.minecraftforge:forge:1.12.2-14.23.5.2864'
     implementation project(':core')
+    testImplementation 'org.junit.jupiter:junit-jupiter:5.12.2'
+    testRuntimeOnly 'org.junit.platform:junit-platform-launcher:1.12.2'
 }
 // MCP's merged development jar contains an extra Side.BUKKIT value which stock FML cannot initialize.
 // Use Forge's corrected pair of side markers only on the userdev launch classpath (ForgeGradle #748).
@@ -55,4 +58,13 @@ processResources {
         include 'assets/primalpottery/models/block/pottery.json', 'assets/primalpottery/models/item/pottery.json',
                 'assets/primalpottery/textures/block/pottery_inks.png', 'assets/primalpottery/textures/block/paint_sheet.png'
     }
+}
+
+sourceSets.test {
+    java.srcDir file('../../core/src/testFixtures/java')
+    resources.srcDir file('../../core/src/testFixtures/resources')
+}
+test {
+    useJUnitPlatform()
+    workingDir layout.buildDirectory.get().asFile
 }

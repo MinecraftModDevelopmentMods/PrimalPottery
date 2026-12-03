@@ -20,8 +20,8 @@ public final class PaintedPotEntity extends BlockEntity {
     }
 
     public static Pottery fromStack(ItemStack stack) {
-        CompoundTag tag = stack.getTagElement("pottery");
-        return tag == null ? PaintedVessel.SAMPLE : ForgePotteryTags.load(tag);
+        Pottery profile = ForgeStackProfiles.INSTANCE.read(stack);
+        return profile == null ? PaintedVessel.SAMPLE : profile;
     }
 
     void install(ItemStack stack) {
@@ -32,7 +32,7 @@ public final class PaintedPotEntity extends BlockEntity {
 
     ItemStack pickup() {
         ItemStack result = new ItemStack(PrimalPotteryForge.ITEM.get());
-        result.addTagElement("pottery", ForgePotteryTags.save(pot));
+        ForgeStackProfiles.INSTANCE.write(result, pot);
         return result;
     }
 

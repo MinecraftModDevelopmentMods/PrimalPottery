@@ -15,8 +15,8 @@ public final class PaintedPotEntity extends TileEntity {
     public Pottery profile() { return pot; }
 
     public static Pottery fromStack(ItemStack stack) {
-        NBTTagCompound tag = stack.getSubCompound("pottery");
-        return tag == null ? PaintedVessel.SAMPLE : ForgePotteryTags.load(tag);
+        Pottery profile = ForgeStackProfiles.INSTANCE.read(stack);
+        return profile == null ? PaintedVessel.SAMPLE : profile;
     }
 
     void install(ItemStack stack) {
@@ -28,7 +28,7 @@ public final class PaintedPotEntity extends TileEntity {
 
     ItemStack pickup() {
         ItemStack result = new ItemStack(PrimalPotteryForge.POT);
-        result.setTagInfo("pottery", ForgePotteryTags.save(pot));
+        ForgeStackProfiles.INSTANCE.write(result, pot);
         return result;
     }
 
