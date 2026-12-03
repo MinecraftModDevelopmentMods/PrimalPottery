@@ -8,6 +8,8 @@ After publishing, the action commits the next development version and changelog 
 
 ## Unreleased
 
+## 0.0.3
+
 - Primal Pottery now runs on Forge for Minecraft 1.12.2 and 1.20.1. Shape and fire pottery, paint it, fit lids, grow miniature trees, and serve meals on plates and platters.
 
 - Craft a cutlery set with three iron nuggets above three sticks. Hold use to cut a serving into four bites, or set the utensils beside a small plate and eat with both hands empty. Right-click the utensils to take them back.
