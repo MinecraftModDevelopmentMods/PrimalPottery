@@ -1,5 +1,9 @@
 package net.modcrafters.minecraft.primalpottery.forge.client;
 
+import java.util.Map;
+import java.util.WeakHashMap;
+import net.modcrafters.minecraft.primalpottery.wheel.WheelGuides;
+
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.math.Axis;
 import net.minecraft.client.Minecraft;
@@ -22,6 +26,8 @@ public final class WheelRenderer implements BlockEntityRenderer<WheelEntity> {
         event.registerBlockEntityRenderer(PrimalPotteryForge.WHEEL_ENTITY.get(), context -> new WheelRenderer());
     }
 
+    private final Map<net.minecraft.world.item.ItemStack, WheelGuides> guides = new WeakHashMap<>();
+
     @Override public void render(WheelEntity wheel, float partial, PoseStack pose, MultiBufferSource buffers, int light, int overlay) {
         Minecraft client = Minecraft.getInstance();
         pose.pushPose();
@@ -35,12 +41,12 @@ public final class WheelRenderer implements BlockEntityRenderer<WheelEntity> {
         client.getItemRenderer().renderStatic(wheel.visibleClay(), ItemDisplayContext.NONE, light, overlay,
                 pose, buffers, wheel.getLevel(), 0);
         pose.popPose();
-        pose.pushPose();
-        pose.translate(.14, .98, .14);
-        pose.mulPose(Axis.XP.rotationDegrees(90));
-        pose.scale(.23F, .23F, .23F);
-        client.getItemRenderer().renderStatic(wheel.blueprintStack(), ItemDisplayContext.NONE, light, overlay,
-                pose, buffers, wheel.getLevel(), 0);
-        pose.popPose();
+        if (wheel.blueprintStack().isEmpty()) return;
+        var boards = guides.computeIfAbsent(wheel.blueprintStack(), ignored -> new WheelGuides(wheel.templateProfile()));
+        var wood = client.getBlockRenderer().getBlockModel(net.minecraft.world.level.block.Blocks.OAK_PLANKS.defaultBlockState()).getParticleIcon();
+        var output = buffers.getBuffer(RenderType.solid());
+        boards.draw((x, y, z, u, v, nx, ny, nz) -> output.vertex(pose.last().pose(), x, y, z).color(255,255,255,255)
+                .uv(wood.getU(u), wood.getV(v)).overlayCoords(overlay).uv2(light)
+                .normal(pose.last().normal(), nx, ny, nz).endVertex());
     }
 }

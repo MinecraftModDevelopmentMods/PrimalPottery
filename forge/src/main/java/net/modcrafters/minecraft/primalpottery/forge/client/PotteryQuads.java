@@ -12,8 +12,8 @@ final class PotteryQuads extends VesselQuadPacker<BakedQuad, TextureAtlasSprite>
     private final PaintSheet sheet;
     private final int[] palette;
 
-    PotteryQuads(TextureAtlasSprite clay, TextureAtlasSprite inks, TextureAtlasSprite sheet) {
-        super(clay, inks, 8);
+    PotteryQuads(TextureAtlasSprite clay, TextureAtlasSprite inks, TextureAtlasSprite sheet, TextureAtlasSprite dyed) {
+        super(clay, inks, dyed, 8);
         // A resource pack can animate the ink palette. Its original sprite keeps that animation live.
         boolean staticPalette = inks.contents().getUniqueFrames().limit(2).count() == 1;
         this.sheet = staticPalette && sheet instanceof PaintSheet custom && custom.supportsTiles() ? custom : null;

@@ -82,3 +82,7 @@ test {
 
 ext.potteryAssets = file('../../src/main/resources/assets/primalpottery')
 apply from: '../../forge/shared/wheel-models.gradle'
+
+apply from: '../../forge/shared/dining.gradle'
+
+apply from: '../../forge/shared/painting.gradle'

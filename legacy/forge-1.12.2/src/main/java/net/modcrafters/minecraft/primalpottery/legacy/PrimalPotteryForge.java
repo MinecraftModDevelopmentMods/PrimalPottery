@@ -29,6 +29,9 @@ public final class PrimalPotteryForge {
 
     @Mod.EventHandler public void setup(FMLPreInitializationEvent event) {
         GameRegistry.registerTileEntity(WheelEntity.class, new ResourceLocation("primalpottery", "pottery_wheel"));
+        new PotteryTab();
+        VesselChannel.register();
+        PaintingRegistration.register(this);
         TemplateChannel.register();
         GameRegistry.registerTileEntity(PaintedPotEntity.class, ID);
     }
@@ -50,6 +53,6 @@ public final class PrimalPotteryForge {
             TEMPLATES.put(kind, template);
             event.getRegistry().register(template);
         }
-        event.getRegistry().register(new ItemBlock(POT).setRegistryName(ID).setMaxStackSize(1));
+        event.getRegistry().register(new PotteryBlockItem(POT).setRegistryName(ID));
     }
 }

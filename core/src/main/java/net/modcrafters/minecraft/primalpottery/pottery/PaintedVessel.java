@@ -26,6 +26,10 @@ public final class PaintedVessel {
     public static final class Vertex {
         public final float x, y, z, u, v;
 
+        Vertex placed(double centerX, double centerZ, double scale) {
+            return new Vertex(centerX + (x - .5) * scale, y * scale, centerZ + (z - .5) * scale, u, v);
+        }
+
         Vertex(double x, double y, double z, double u, double v) {
             this.x = (float) x;
             this.y = (float) y;
@@ -40,6 +44,9 @@ public final class PaintedVessel {
         private final double u, v, size;
 
         private final boolean opaque;
+
+        double u(double px) { return u + size * px / 16; }
+        double v(double px) { return v + size * px / 16; }
 
         public PaintTile(double u, double v, double size, boolean opaque) {
             this.opaque = opaque;
@@ -68,13 +75,14 @@ public final class PaintedVessel {
         double middle = pot.height() * 0.48;
         paintSpan = Math.min(2 * Math.sin(Math.PI / 8) * PotteryProfile.sample(outside, middle), pot.height() * 0.84);
         paintTop = middle + paintSpan / 2;
-        if (tile == null) findMatchingRows(pot.paint().pixels());
+        if (tile == null && !pot.isPlate()) findMatchingRows(pot.paint().pixels());
         surface(outside, true);
         surface(PotteryProfile.profile(pot.discs(), true), false);
         PotteryDisc lip = pot.discs().get(0);
         PotteryDisc foot = pot.discs().get(pot.discs().size() - 1);
         ring(pot.height(), lip.radius(), lip.innerRadius(), true);
         ring(0, foot.radius(), foot.innerRadius(), false);
+        if (pot.isPlate() && !FacePaint.EMPTY.equals(pot.paint())) PaintedPlate.draw(pot, faces, tile);
     }
 
     private void findMatchingRows(String pixels) {
@@ -95,11 +103,11 @@ public final class PaintedVessel {
                 continue;
             }
             if (low.radius() == 0 && high.radius() == 0) continue;
-            boolean covered = outside && tile != null && tile.opaque && paintSpan > 0
+            boolean covered = outside && !pot.isPlate() && tile != null && tile.opaque && paintSpan > 0
                     && low.y() >= paintTop - paintSpan && high.y() <= paintTop;
             for (int side = 0; side < SIDES; side++) {
                 if (!covered) clayWall(low, high, side, outside);
-                if (outside && !FacePaint.EMPTY.equals(pot.paint())) paint(low, high, side);
+                if (outside && !pot.isPlate() && !FacePaint.EMPTY.equals(pot.paint())) paint(low, high, side);
             }
         }
     }

@@ -18,7 +18,9 @@ public final class FirePotteryRecipe extends SmeltingRecipe {
         ItemStack fired = new ItemStack(PrimalPotteryForge.ITEM.get());
         ItemStack raw = furnace.getItem(0);
         if (raw.hasTag()) fired.setTag(raw.getTag().copy());
-        return fired;
+        // Forge's furnace compares item IDs before growing an occupied output slot.
+        ItemStack output = furnace.getContainerSize() > 2 ? furnace.getItem(2) : ItemStack.EMPTY;
+        return output.isEmpty() || ItemStack.isSameItemSameTags(output, fired) ? fired : ItemStack.EMPTY;
     }
 
     @Override public RecipeSerializer<?> getSerializer() { return PrimalPotteryForge.FIRING.get(); }

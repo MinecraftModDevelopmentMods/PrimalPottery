@@ -39,3 +39,7 @@ legacyForge {
 
 ext.potteryAssets = file('../src/main/resources/assets/primalpottery')
 apply from: 'shared/wheel-models.gradle'
+
+apply from: 'shared/dining.gradle'
+
+apply from: 'shared/painting.gradle'

@@ -10,6 +10,7 @@ import net.minecraft.world.item.Items;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
 import net.modcrafters.minecraft.primalpottery.pottery.Pottery;
+import net.modcrafters.minecraft.primalpottery.pottery.PotteryProfile;
 import net.modcrafters.minecraft.primalpottery.pottery.PotteryTemplates;
 import net.modcrafters.minecraft.primalpottery.pottery.WheelClay;
 import net.modcrafters.minecraft.primalpottery.template.TemplateKind;
@@ -23,6 +24,14 @@ public final class WheelEntity extends BlockEntity {
 
     WheelEntity(BlockPos pos, BlockState state) {
         super(PrimalPotteryForge.WHEEL_ENTITY.get(), pos, state);
+    }
+
+    public Pottery templateProfile() {
+        if (installed.isEmpty()) return null;
+        Pottery saved = ForgeStackProfiles.INSTANCE.read(installed);
+        Pottery.Size size = installed.getItem() == PrimalPotteryForge.template(TemplateKind.LARGE_BLUEPRINT)
+                ? Pottery.Size.LARGE : Pottery.Size.SMALL;
+        return saved != null && saved.size() == size ? saved : PotteryTemplates.fresh(size);
     }
 
     public ItemStack blueprintStack() { return installed; }
@@ -51,9 +60,31 @@ public final class WheelEntity extends BlockEntity {
     }
 
     public void tick() {
-        if (!clay.tick() || level.isClientSide) return;
+        if (!clay.tick()) return;
+        if (level.isClientSide) {
+            if (clay.target() != null && level.random.nextInt(3) == 0) spitClay();
+            return;
+        }
         if (clay.momentum() == 0) synchronize();
         else setChanged();
+    }
+
+
+    private void spitClay() {
+        Pottery shape = clay.shape();
+        if (shape == null) return;
+        double height = shape.height() * (.25 + .65 * level.random.nextDouble());
+        double radius = PotteryProfile.sample(PotteryProfile.profile(shape.discs(), false), height) / 32;
+        double angle = level.random.nextDouble() * 2 * Math.PI;
+        double dx = Math.cos(angle), dz = Math.sin(angle);
+        double x = worldPosition.getX() + .5 + dx * radius, z = worldPosition.getZ() + .5 + dz * radius;
+        double y = worldPosition.getY() + 1 + height / 32;
+        double vx = .035 * dx - .1 * dz, vz = .035 * dz + .1 * dx;
+        boolean water = level.random.nextInt(4) == 0;
+        var particle = water ? net.minecraft.core.particles.ParticleTypes.SPLASH
+                : new net.minecraft.core.particles.BlockParticleOption(net.minecraft.core.particles.ParticleTypes.BLOCK,
+                        net.minecraft.world.level.block.Blocks.CLAY.defaultBlockState());
+        level.addParticle(particle, x, y, z, vx, water ? 0 : .08, vz);
     }
 
     boolean use(Player player, InteractionHand hand, double x, double y, double z) {
@@ -66,15 +97,9 @@ public final class WheelEntity extends BlockEntity {
             }
             public boolean emptyHand() { return held.isEmpty(); }
             public boolean hasBlueprint() { return !installed.isEmpty(); }
-            public Pottery blueprint() {
-                if (installed.isEmpty()) return null;
-                Pottery saved = ForgeStackProfiles.INSTANCE.read(installed);
-                Pottery.Size size = installed.getItem() == PrimalPotteryForge.template(TemplateKind.LARGE_BLUEPRINT)
-                        ? Pottery.Size.LARGE : Pottery.Size.SMALL;
-                return saved != null && saved.size() == size ? saved : PotteryTemplates.fresh(size);
-            }
+            public Pottery blueprint() { return templateProfile(); }
             public Pottery rawShape() {
-                return held.getItem() == PrimalPotteryForge.RAW.get() ? ForgeStackProfiles.INSTANCE.read(held) : null;
+                return held.getItem() == PrimalPotteryForge.RAW.get() && !PaintingRegistration.dyed(held) ? ForgeStackProfiles.INSTANCE.read(held) : null;
             }
             public boolean holdsClay(Pottery.Size size) {
                 return held.getItem() == (size == Pottery.Size.LARGE ? Items.CLAY : Items.CLAY_BALL);

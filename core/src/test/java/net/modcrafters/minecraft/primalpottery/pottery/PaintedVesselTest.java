@@ -25,6 +25,20 @@ public class PaintedVesselTest {
         assertTrue(counter.model(PaintedVessel.SAMPLE).stream().anyMatch(ink -> ink >= 0));
     }
 
+    @Test public void platePaintRepeatsOneRadialCellAroundAllEightSectors() {
+        Pottery plate = new Pottery(Arrays.asList(new PotteryDisc(1, 8))).withPaint(FacePaint.EMPTY.with(63, 14));
+        int[] painted = {0};
+        new PaintedVessel(plate, (a, b, c, d, ink) -> {
+            if (ink == PaintedVessel.CLAY) return;
+            assertEquals(14, ink);
+            assertTrue(a.y > plate.height() / 32);
+            assertEquals(a.y, d.y, 0.00001);
+            assertTrue(Math.hypot(d.x - .5, d.z - .5) > Math.hypot(a.x - .5, a.z - .5));
+            painted[0]++;
+        });
+        assertEquals(8, painted[0]);
+    }
+
     @Test public void contiguousRowsBecomeOneBandOnEachOfEightFlatFaces() {
         char[] pixels = FacePaint.EMPTY.pixels().toCharArray();
         Arrays.fill(pixels, 5 * 16, 11 * 16, 'C');

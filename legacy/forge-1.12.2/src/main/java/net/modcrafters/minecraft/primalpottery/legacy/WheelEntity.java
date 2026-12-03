@@ -13,6 +13,7 @@ import net.minecraft.tileentity.TileEntity;
 import net.minecraft.util.EnumHand;
 import net.minecraft.util.ITickable;
 import net.modcrafters.minecraft.primalpottery.pottery.Pottery;
+import net.modcrafters.minecraft.primalpottery.pottery.PotteryProfile;
 import net.modcrafters.minecraft.primalpottery.pottery.PotteryTemplates;
 import net.modcrafters.minecraft.primalpottery.pottery.WheelClay;
 import net.modcrafters.minecraft.primalpottery.template.TemplateKind;
@@ -23,6 +24,14 @@ public final class WheelEntity extends TileEntity implements ITickable {
     private ItemStack installed = ItemStack.EMPTY;
     private ItemStack visual = ItemStack.EMPTY;
     private Pottery visualProfile;
+
+    public Pottery templateProfile() {
+        if (installed.isEmpty()) return null;
+        Pottery saved = ForgeStackProfiles.INSTANCE.read(installed);
+        Pottery.Size size = installed.getItem() == PrimalPotteryForge.template(TemplateKind.LARGE_BLUEPRINT)
+                ? Pottery.Size.LARGE : Pottery.Size.SMALL;
+        return saved != null && saved.size() == size ? saved : PotteryTemplates.fresh(size);
+    }
 
     public ItemStack blueprintStack() { return installed; }
 
@@ -50,9 +59,30 @@ public final class WheelEntity extends TileEntity implements ITickable {
     }
 
     public void update() {
-        if (!clay.tick() || world.isRemote) return;
+        if (!clay.tick()) return;
+        if (world.isRemote) {
+            if (clay.target() != null && world.rand.nextInt(3) == 0) spitClay();
+            return;
+        }
         if (clay.momentum() == 0) synchronize();
         else markDirty();
+    }
+
+
+    private void spitClay() {
+        Pottery shape = clay.shape();
+        if (shape == null) return;
+        double height = shape.height() * (.25 + .65 * world.rand.nextDouble());
+        double radius = PotteryProfile.sample(PotteryProfile.profile(shape.discs(), false), height) / 32;
+        double angle = world.rand.nextDouble() * 2 * Math.PI;
+        double dx = Math.cos(angle), dz = Math.sin(angle);
+        double x = pos.getX() + .5 + dx * radius, z = pos.getZ() + .5 + dz * radius;
+        double y = pos.getY() + 1 + height / 32;
+        double vx = .035 * dx - .1 * dz, vz = .035 * dz + .1 * dx;
+        boolean water = world.rand.nextInt(4) == 0;
+        net.minecraft.util.EnumParticleTypes particle = water ? net.minecraft.util.EnumParticleTypes.WATER_SPLASH : net.minecraft.util.EnumParticleTypes.BLOCK_DUST;
+        world.spawnParticle(particle, x, y, z, vx, water ? 0 : .08, vz,
+                net.minecraft.block.Block.getStateId(net.minecraft.init.Blocks.CLAY.getDefaultState()));
     }
 
     boolean use(EntityPlayer player, EnumHand hand, double x, double y, double z) {
@@ -65,15 +95,9 @@ public final class WheelEntity extends TileEntity implements ITickable {
             }
             public boolean emptyHand() { return held.isEmpty(); }
             public boolean hasBlueprint() { return !installed.isEmpty(); }
-            public Pottery blueprint() {
-                if (installed.isEmpty()) return null;
-                Pottery saved = ForgeStackProfiles.INSTANCE.read(installed);
-                Pottery.Size size = installed.getItem() == PrimalPotteryForge.template(TemplateKind.LARGE_BLUEPRINT)
-                        ? Pottery.Size.LARGE : Pottery.Size.SMALL;
-                return saved != null && saved.size() == size ? saved : PotteryTemplates.fresh(size);
-            }
+            public Pottery blueprint() { return templateProfile(); }
             public Pottery rawShape() {
-                return held.getItem() == PrimalPotteryForge.RAW ? ForgeStackProfiles.INSTANCE.read(held) : null;
+                return held.getItem() == PrimalPotteryForge.RAW && !PaintingRegistration.dyed(held) ? ForgeStackProfiles.INSTANCE.read(held) : null;
             }
             public boolean holdsClay(Pottery.Size size) {
                 return held.getItem() == (size == Pottery.Size.LARGE ? Item.getItemFromBlock(Blocks.CLAY) : Items.CLAY_BALL);

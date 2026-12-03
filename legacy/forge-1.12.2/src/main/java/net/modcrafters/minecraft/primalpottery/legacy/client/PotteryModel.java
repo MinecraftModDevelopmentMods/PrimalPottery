@@ -32,6 +32,8 @@ import net.modcrafters.minecraft.primalpottery.legacy.PrimalPotteryForge;
 import net.modcrafters.minecraft.primalpottery.template.TemplateKind;
 import net.modcrafters.minecraft.primalpottery.pottery.PaintedVessel;
 import net.modcrafters.minecraft.primalpottery.pottery.Pottery;
+import net.modcrafters.minecraft.primalpottery.pottery.PotteryLayout;
+import net.modcrafters.minecraft.primalpottery.legacy.PaintingRegistration;
 import org.apache.commons.lang3.tuple.Pair;
 
 @Mod.EventBusSubscriber(modid = "primalpottery", value = Side.CLIENT)
@@ -42,7 +44,7 @@ public final class PotteryModel extends BakedModelWrapper<IBakedModel> {
     private final List<BakedQuad> item;
     private final ItemOverrideList overrides = new ItemOverrideList(Collections.emptyList()) {
         @Override public IBakedModel handleItemState(IBakedModel model, ItemStack stack, World world, EntityLivingBase entity) {
-            return new PotteryModel(originalModel, bakery, bakery.model(PaintedPotEntity.fromStack(stack)));
+            return new PotteryModel(originalModel, bakery, VesselModels.append(bakery.model(PaintedPotEntity.fromStack(stack), PaintingRegistration.tint(stack)), stack, PotteryLayout.CENTER));
         }
     };
 
@@ -60,6 +62,7 @@ public final class PotteryModel extends BakedModelWrapper<IBakedModel> {
                 new ModelResourceLocation(PrimalPotteryForge.RAW.getRegistryName(), "inventory"));
         net.minecraftforge.fml.client.registry.ClientRegistry.bindTileEntitySpecialRenderer(
                 net.modcrafters.minecraft.primalpottery.legacy.WheelEntity.class, new WheelRenderer());
+        net.minecraftforge.fml.client.registry.ClientRegistry.bindTileEntitySpecialRenderer(PaintedPotEntity.class, new PotContentsRenderer());
         for (TemplateKind kind : TemplateKind.values()) {
             ModelLoader.setCustomModelResourceLocation(PrimalPotteryForge.template(kind), 0,
                     new ModelResourceLocation(new ResourceLocation("primalpottery", kind.id), "inventory"));
@@ -81,9 +84,24 @@ public final class PotteryModel extends BakedModelWrapper<IBakedModel> {
                 new ModelResourceLocation(PrimalPotteryForge.ID, "inventory"),
                 new ModelResourceLocation(PrimalPotteryForge.RAW.getRegistryName(), "inventory")}) {
             IBakedModel base = event.getModelRegistry().getObject(key);
-            PotteryQuads bakery = new PotteryQuads(base.getParticleTexture(), inks, sheet);
+            PotteryQuads bakery = new PotteryQuads(base.getParticleTexture(), inks, sheet, Minecraft.getMinecraft().getTextureMapBlocks().getAtlasSprite("primalpottery:block/dyed_clay"));
             event.getModelRegistry().putObject(key, new PotteryModel(base, bakery, bakery.model(PaintedVessel.SAMPLE)));
         }
+    }
+
+    private List<BakedQuad> placed(PotteryLayout layout, ItemStack[] stacks) {
+        if (stacks == null) return bakery.placed(layout);
+        int first = layout.first();
+        if (first < 0) return java.util.Collections.emptyList();
+        if (layout.count() == 1) return placedSlot(layout, stacks, first);
+        List<BakedQuad> quads = new java.util.ArrayList<>();
+        for (int i = first; i < PotteryLayout.COUNT; i++) {
+            if (layout.at(i) != null) quads.addAll(placedSlot(layout, stacks, i));
+        }
+        return quads;
+    }
+    private List<BakedQuad> placedSlot(PotteryLayout layout, ItemStack[] stacks, int slot) {
+        return VesselModels.append(bakery.model(layout.at(slot), slot, layout.tint(slot)), stacks[slot], slot);
     }
 
     @Override public ItemOverrideList getOverrides() { return overrides; }
@@ -95,6 +113,8 @@ public final class PotteryModel extends BakedModelWrapper<IBakedModel> {
     @Override public List<BakedQuad> getQuads(IBlockState state, EnumFacing side, long seed) {
         if (side != null) return Collections.emptyList();
         if (state instanceof IExtendedBlockState) {
+            net.modcrafters.minecraft.primalpottery.pottery.PotteryLayout layout = ((IExtendedBlockState) state).getValue(PaintedPotBlock.LAYOUT);
+            if (layout != null) return placed(layout, ((IExtendedBlockState) state).getValue(PaintedPotBlock.STACKS));
             Pottery profile = ((IExtendedBlockState) state).getValue(PaintedPotBlock.PROFILE);
             if (profile != null) return bakery.model(profile);
         }

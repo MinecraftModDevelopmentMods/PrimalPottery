@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
-# Publishes the four jars for one tag: NeoForge 1.20.6, NeoForge 1.21.1, Fabric 26.3, and NeoForge 26.3.
+# Publishes the six loader and Minecraft targets defined below.
 # Each loader gets its own Modrinth version and CurseForge file, so the download button
-# is the jar for that loader. GitHub gets one release with all four attached.
+# is the jar for that loader. GitHub gets one release with all six attached.
 # Usage:
 #   release-publish.sh check-env
 #   release-publish.sh classify <jars-dir> <version>
@@ -28,36 +28,29 @@ check_env() {
   [[ "$CURSEFORGE_PROJECT_ID" =~ ^[0-9]+$ ]] || die "CURSEFORGE_PROJECT_ID should be the number from the CurseForge project page"
 }
 
-# Sets neo_1206, neo_121, fabric_263, and neo_263. A sources jar, or a jar from another version, is ignored.
+# Loader, Minecraft version, game JVM and Modrinth version suffix.
+targets=(
+  'Forge 1.12.2 8 1.12.2'
+  'Forge 1.20.1 17 1.20.1'
+  'NeoForge 1.20.6 21 1.20.6'
+  'NeoForge 1.21.1 21 1.21.1'
+  'Fabric 26.3 25 26.3+fabric'
+  'NeoForge 26.3 25 26.3+neoforge'
+)
+
 classify() {
-  local dir=$1 version=$2 jar base
-  neo_1206='' neo_121='' fabric_263='' neo_263=''
+  local dir=$1 version=$2 target loader game java suffix filename
+  local -a matches
+  jar_paths=()
   [[ -d "$dir" ]] || die "No jar directory at ${dir}"
-  while IFS= read -r jar; do
-    base=$(basename "$jar")
-    case "$base" in
-      "primalpottery-neoforge-1.20.6-${version}.jar")
-        [[ -z "$neo_1206" ]] || die "Two NeoForge 1.20.6 jars named ${base}"
-        neo_1206=$jar
-        ;;
-      "primalpottery-neoforge-1.21.1-${version}.jar")
-        [[ -z "$neo_121" ]] || die "Two NeoForge 1.21.1 jars named ${base}"
-        neo_121=$jar
-        ;;
-      "primalpottery-fabric-26.3-${version}.jar")
-        [[ -z "$fabric_263" ]] || die "Two Fabric 26.3 jars named ${base}"
-        fabric_263=$jar
-        ;;
-      "primalpottery-neoforge-26.3-${version}.jar")
-        [[ -z "$neo_263" ]] || die "Two NeoForge 26.3 jars named ${base}"
-        neo_263=$jar
-        ;;
-    esac
-  done < <(find "$dir" -type f -name '*.jar' | sort)
-  [[ -n "$neo_1206" ]] || die "Missing primalpottery-neoforge-1.20.6-${version}.jar"
-  [[ -n "$neo_121" ]] || die "Missing primalpottery-neoforge-1.21.1-${version}.jar"
-  [[ -n "$fabric_263" ]] || die "Missing primalpottery-fabric-26.3-${version}.jar"
-  [[ -n "$neo_263" ]] || die "Missing primalpottery-neoforge-26.3-${version}.jar"
+  for target in "${targets[@]}"; do
+    read -r loader game java suffix <<< "$target"
+    filename="primalpottery-${loader,,}-${game}-${version}.jar"
+    mapfile -t matches < <(find "$dir" -type f -name "$filename")
+    [[ ${#matches[@]} -gt 0 ]] || die "Missing ${filename}"
+    [[ ${#matches[@]} == 1 ]] || die "Two ${loader} ${game} jars named ${filename}"
+    jar_paths+=("${matches[0]}")
+  done
 }
 
 http_code() {
@@ -197,7 +190,8 @@ github_release() {
 upload() {
   local version=$1
   notes=$2
-  local jars=$3 code cf_neo_1206 cf_neo_121 cf_fabric_263 cf_neo_263
+  local jars=$3 code loader game java suffix i target
+  local -a catalog_ids=()
   check_env
   [[ -f "$notes" ]] || die "No changelog at ${notes}"
   [[ -n "${TAG:-}" ]] || die "TAG is missing"
@@ -230,10 +224,10 @@ upload() {
 
   # Resolve every target before the first upload, so a catalog error cannot
   # leave a release published only on Modrinth.
-  cf_neo_1206=$(curseforge_game_versions 1.20.6 NeoForge "Java 21")
-  cf_neo_121=$(curseforge_game_versions 1.21.1 NeoForge "Java 21")
-  cf_fabric_263=$(curseforge_game_versions 26.3 Fabric "Java 25")
-  cf_neo_263=$(curseforge_game_versions 26.3 NeoForge "Java 25")
+  for target in "${targets[@]}"; do
+    read -r loader game java suffix <<< "$target"
+    catalog_ids+=("$(curseforge_game_versions "$game" "$loader" "Java $java")")
+  done
 
   code=$(http_code "$work/files.json" \
     -H "X-Api-Token: ${CURSEFORGE_TOKEN}" \
@@ -245,17 +239,15 @@ upload() {
     echo "CurseForge file list returned ${code}. A repeated run may upload the same jar again." >&2
   fi
 
-  modrinth_upload "${version}+1.20.6" "Primal Pottery ${version} for NeoForge 1.20.6" neoforge 1.20.6 "$neo_1206"
-  modrinth_upload "${version}+1.21.1" "Primal Pottery ${version} for NeoForge 1.21.1" neoforge 1.21.1 "$neo_121"
-  modrinth_upload "${version}+26.3+fabric" "Primal Pottery ${version} for Fabric 26.3" fabric 26.3 "$fabric_263"
-  modrinth_upload "${version}+26.3+neoforge" "Primal Pottery ${version} for NeoForge 26.3" neoforge 26.3 "$neo_263"
-
-  curseforge_upload "Primal Pottery ${version} for NeoForge 1.20.6" NeoForge "$neo_1206" "$cf_neo_1206"
-  curseforge_upload "Primal Pottery ${version} for NeoForge 1.21.1" NeoForge "$neo_121" "$cf_neo_121"
-  curseforge_upload "Primal Pottery ${version} for Fabric 26.3" Fabric "$fabric_263" "$cf_fabric_263"
-  curseforge_upload "Primal Pottery ${version} for NeoForge 26.3" NeoForge "$neo_263" "$cf_neo_263"
-
-  github_release "$TAG" "$neo_1206" "$neo_121" "$fabric_263" "$neo_263"
+  for i in "${!targets[@]}"; do
+    read -r loader game java suffix <<< "${targets[i]}"
+    modrinth_upload "${version}+${suffix}" "Primal Pottery ${version} for ${loader} ${game}" "${loader,,}" "$game" "${jar_paths[i]}"
+  done
+  for i in "${!targets[@]}"; do
+    read -r loader game java suffix <<< "${targets[i]}"
+    curseforge_upload "Primal Pottery ${version} for ${loader} ${game}" "$loader" "${jar_paths[i]}" "${catalog_ids[i]}"
+  done
+  github_release "$TAG" "${jar_paths[@]}"
 }
 
 [[ $# -ge 1 ]] || die "Usage: release-publish.sh check-env|classify|upload ..."
@@ -266,7 +258,7 @@ case "$cmd" in
   classify)
     [[ $# -eq 2 ]] || die "Usage: release-publish.sh classify <jars-dir> <version>"
     classify "$1" "$2"
-    printf '%s\n' "$neo_1206" "$neo_121" "$fabric_263" "$neo_263"
+    printf '%s\n' "${jar_paths[@]}"
     ;;
   upload)
     [[ $# -eq 3 ]] || die "Usage: release-publish.sh upload <version> <changelog> <jars-dir>"

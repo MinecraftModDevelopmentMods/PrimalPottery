@@ -43,6 +43,8 @@ final class WheelClientCheck {
                     case FIRE:
                         if (gameplay.fired()) {
                             gameplay.verify();
+                            PlacementGameplay.verify(server.overworld(), server.getPlayerList().getPlayers().get(0));
+                            VesselGameplay.verify(server.overworld(), server.getPlayerList().getPlayers().get(0));
                             phase = Phase.DONE;
                         }
                         break;

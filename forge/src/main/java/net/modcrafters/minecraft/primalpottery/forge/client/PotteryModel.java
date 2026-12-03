@@ -24,6 +24,8 @@ import net.minecraftforge.fml.common.Mod;
 import net.modcrafters.minecraft.primalpottery.forge.PaintedPotEntity;
 import net.modcrafters.minecraft.primalpottery.pottery.PaintedVessel;
 import net.modcrafters.minecraft.primalpottery.pottery.Pottery;
+import net.modcrafters.minecraft.primalpottery.pottery.PotteryLayout;
+import net.modcrafters.minecraft.primalpottery.forge.PaintingRegistration;
 
 @Mod.EventBusSubscriber(modid = "primalpottery", bus = Mod.EventBusSubscriber.Bus.MOD, value = Dist.CLIENT)
 public final class PotteryModel extends BakedModelWrapper<BakedModel> {
@@ -33,7 +35,7 @@ public final class PotteryModel extends BakedModelWrapper<BakedModel> {
     private final List<BakedQuad> item;
     private final ItemOverrides overrides = new ItemOverrides() {
         @Override public BakedModel resolve(BakedModel model, ItemStack stack, ClientLevel world, LivingEntity entity, int seed) {
-            return new PotteryModel(originalModel, bakery, bakery.model(PaintedPotEntity.fromStack(stack)));
+            return new PotteryModel(originalModel, bakery, VesselModels.append(bakery.model(PaintedPotEntity.fromStack(stack), PaintingRegistration.tint(stack)), stack, PotteryLayout.CENTER));
         }
     };
 
@@ -58,9 +60,25 @@ public final class PotteryModel extends BakedModelWrapper<BakedModel> {
         var sheet = event.getModels().get(PAINT_SHEET).getParticleIcon();
         event.getModels().replaceAll((key, base) -> {
             if (!key.getNamespace().equals("primalpottery") || !(key.getPath().equals("pottery") || key.getPath().equals("raw_pottery"))) return base;
-            var bakery = new PotteryQuads(base.getParticleIcon(), inks, sheet);
+            var bakery = new PotteryQuads(base.getParticleIcon(), inks, sheet,
+                    event.getModels().get(new ResourceLocation("primalpottery", "block/dyed_clay")).getParticleIcon());
             return new PotteryModel(base, bakery, bakery.model(PaintedVessel.SAMPLE));
         });
+    }
+
+    private List<BakedQuad> placed(PotteryLayout layout, ItemStack[] stacks) {
+        if (stacks == null) return bakery.placed(layout);
+        int first = layout.first();
+        if (first < 0) return java.util.Collections.emptyList();
+        if (layout.count() == 1) return placedSlot(layout, stacks, first);
+        List<BakedQuad> quads = new java.util.ArrayList<>();
+        for (int i = first; i < PotteryLayout.COUNT; i++) {
+            if (layout.at(i) != null) quads.addAll(placedSlot(layout, stacks, i));
+        }
+        return quads;
+    }
+    private List<BakedQuad> placedSlot(PotteryLayout layout, ItemStack[] stacks, int slot) {
+        return VesselModels.append(bakery.model(layout.at(slot), slot, layout.tint(slot)), stacks[slot], slot);
     }
 
     @Override public ItemOverrides getOverrides() { return overrides; }
@@ -71,6 +89,8 @@ public final class PotteryModel extends BakedModelWrapper<BakedModel> {
 
     @Override public List<BakedQuad> getQuads(BlockState state, Direction side, RandomSource random, ModelData data, RenderType type) {
         if (side != null) return List.of();
+        var layout = data.get(PaintedPotEntity.LAYOUT);
+        if (layout != null) return placed(layout, data.get(PaintedPotEntity.STACKS));
         Pottery profile = data.get(PaintedPotEntity.PROFILE);
         return profile == null ? item : bakery.model(profile);
     }

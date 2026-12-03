@@ -13,8 +13,8 @@ final class PotteryQuads extends VesselQuadPacker<BakedQuad, TextureAtlasSprite>
     private final PaintSheet sheet;
     private final int[] palette;
 
-    PotteryQuads(TextureAtlasSprite clay, TextureAtlasSprite inks, TextureAtlasSprite atlasSprite) {
-        super(clay, inks, DefaultVertexFormats.ITEM.getIntegerSize());
+    PotteryQuads(TextureAtlasSprite clay, TextureAtlasSprite inks, TextureAtlasSprite atlasSprite, TextureAtlasSprite dyed) {
+        super(clay, inks, dyed, DefaultVertexFormats.ITEM.getIntegerSize());
         PaintSheet candidate = atlasSprite instanceof PaintSheet ? (PaintSheet) atlasSprite : null;
         sheet = candidate != null && candidate.supportsTiles() && !inks.hasAnimationMetadata() ? candidate : null;
         palette = sheet == null ? null : PaintSheetTiles.palette(inks.getIconWidth(), inks.getIconHeight(),

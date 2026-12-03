@@ -1,0 +1,11 @@
+processResources {
+    from(project.ext.potteryAssets) {
+        include 'models/item/painting_table.json', 'textures/block/painting_table.png', 'textures/block/dyed_clay.png'
+        into 'assets/primalpottery'
+    }
+    from(project.ext.potteryAssets) {
+        include 'models/block/painting_table.json'
+        filter { line -> line.replace('primalpottery:block/painting_table_planks', 'primalpottery:block/painting_table') }
+        into 'assets/primalpottery'
+    }
+}

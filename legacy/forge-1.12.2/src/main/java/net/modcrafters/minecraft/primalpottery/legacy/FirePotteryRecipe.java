@@ -6,6 +6,11 @@ import net.minecraft.item.ItemStack;
 public final class FirePotteryRecipe {
     private FirePotteryRecipe() {}
 
+    public static boolean canCombine(ItemStack output, ItemStack result) {
+        return output.isItemEqual(result) && (result.getItem() != net.minecraft.item.Item.getItemFromBlock(PrimalPotteryForge.POT)
+                || ItemStack.areItemStackTagsEqual(output, result));
+    }
+
     public static ItemStack preserveProfile(ItemStack result, ItemStack input) {
         if (input.isEmpty() || !(input.getItem() instanceof RawPotteryItem) || result.isEmpty()
                 || result.getItem() != net.minecraft.item.Item.getItemFromBlock(PrimalPotteryForge.POT)) return result;

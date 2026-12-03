@@ -34,7 +34,9 @@ public abstract class WheelInteraction {
         }
         Pottery.Size size = Pottery.formed(blueprint()).size();
         Pottery raw = rawShape();
-        if (raw == null ? !holdsClay(size) : raw.size() != size) return false;
+        if (raw != null && raw.size() != size) return false;
+        // A clay block clicked on the small head must stay in the hand instead of placing above the wheel.
+        if (raw == null && !holdsClay(size)) return holdsClay(Pottery.Size.LARGE);
         if (server) {
             clay.start(raw, blueprint());
             consumeClay();
