@@ -11,6 +11,9 @@ import net.minecraftforge.client.model.data.ModelData;
 import net.minecraft.client.Minecraft;
 import net.modcrafters.minecraft.primalpottery.pottery.FacePaint;
 import net.modcrafters.minecraft.primalpottery.pottery.Pottery;
+import net.modcrafters.minecraft.primalpottery.pottery.PotteryDisc;
+import net.modcrafters.minecraft.primalpottery.forge.ForgeStackProfiles;
+import net.modcrafters.minecraft.primalpottery.forge.PrimalPotteryForge;
 import net.modcrafters.minecraft.primalpottery.forge.ForgePotteryTags;
 import net.modcrafters.minecraft.primalpottery.forge.PaintedPotEntity;
 import net.minecraft.client.Screenshot;
@@ -104,6 +107,7 @@ public final class DisplayCheck {
             if (referenceStarted == 0) referenceStarted = System.nanoTime();
             if (System.nanoTime() - referenceStarted > 4_000_000_000L) {
                 screenshot(mc, "reference.png");
+                PotteryRenderCheck.verify(mc);
                 mc.stop();
             }
             return;
@@ -178,19 +182,39 @@ public final class DisplayCheck {
         server.execute(() -> {
             ServerLevel level = server.overworld();
             var block = ForgeRegistries.BLOCKS.getValue(new ResourceLocation("primalpottery", "pottery"));
-            level.setBlockAndUpdate(new BlockPos(40, 79, -2), Blocks.STONE.defaultBlockState());
-            level.setBlockAndUpdate(new BlockPos(40, 80, 0), Blocks.STONE.defaultBlockState());
-            level.setBlockAndUpdate(new BlockPos(40, 81, 0), block.defaultBlockState());
-            BlockPos neighbor = new BlockPos(39, 81, 0);
-            level.setBlockAndUpdate(neighbor.below(), Blocks.STONE.defaultBlockState());
-            level.setBlockAndUpdate(neighbor, block.defaultBlockState());
+            level.setBlockAndUpdate(new BlockPos(40, 79, -3), Blocks.STONE.defaultBlockState());
+            for (int x = 38; x <= 42; x++) {
+                for (int y = 80; y <= 84; y++) level.setBlockAndUpdate(new BlockPos(x, y, 1), Blocks.OAK_PLANKS.defaultBlockState());
+            }
+            ItemStack planter = VesselGameplay.planter.copy();
+            Pottery vase = new Pottery(Pottery.Size.LARGE, List.of(new PotteryDisc(5, 8, 6), new PotteryDisc(6, 13, 11),
+                    new PotteryDisc(7, 15, 13), new PotteryDisc(7, 10, 8), new PotteryDisc(2, 10)));
+            ForgeStackProfiles.INSTANCE.write(planter, vase);
+            ItemStack dyed = new ItemStack(block);
+            ForgeStackProfiles.INSTANCE.write(dyed, vase);
+            dyed.getOrCreateTag().putString("dye", "magenta");
             ItemStack checker = new ItemStack(block);
             checker.addTagElement("pottery", ForgePotteryTags.save(CHECKER));
-            block.setPlacedBy(level, neighbor, block.defaultBlockState(), null, checker);
+            var display = List.of(checker, planter, dyed);
+            for (int i = 0; i < display.size(); i++) {
+                BlockPos pos = new BlockPos(39 + i, 81, 0);
+                level.setBlockAndUpdate(pos.below(), Blocks.STONE.defaultBlockState());
+                level.setBlockAndUpdate(pos, block.defaultBlockState());
+                block.setPlacedBy(level, pos, block.defaultBlockState(), null, display.get(i));
+            }
             var player = server.getPlayerList().getPlayers().get(0);
-            player.setItemInHand(net.minecraft.world.InteractionHand.MAIN_HAND, new ItemStack(block));
+            ItemStack raw = new ItemStack(PrimalPotteryForge.RAW.get());
+            ForgeStackProfiles.INSTANCE.write(raw, new Pottery(Pottery.Size.LARGE, List.of(new PotteryDisc(2, 16))));
+            ItemStack closed = VesselGameplay.water.copy();
+            closed.getOrCreateTag().putBoolean("lid", true);
+            player.getInventory().clearContent();
+            player.getInventory().setItem(2, raw);
+            player.getInventory().setItem(3, dyed);
+            player.getInventory().setItem(4, planter);
+            player.getInventory().setItem(5, checker);
+            player.getInventory().setItem(6, closed);
             player.inventoryMenu.broadcastChanges();
-            player.connection.teleport(40.5, 80, -1.5, 0, 15);
+            player.connection.teleport(40.5, 80, -2.5, 0, -6);
         });
     }
 

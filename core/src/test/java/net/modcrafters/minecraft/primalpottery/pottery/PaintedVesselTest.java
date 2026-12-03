@@ -6,6 +6,17 @@ import org.junit.Test;
 import static org.junit.Assert.*;
 
 public class PaintedVesselTest {
+    @Test public void curvedWallsKeepOneTextureScaleAcrossRings() {
+        Pottery jug = Pottery.jug();
+        new PaintedVessel(jug, (a, b, c, d, ink) -> {
+            if (a.y == c.y || ink != PaintedVessel.CLAY) return;
+            for (PaintedVessel.Vertex point : Arrays.asList(a, b, c, d)) {
+                assertEquals(jug.height() / 2 - point.y * 16, point.v, .0001);
+                assertTrue(point.u >= 0 && point.u <= 16);
+            }
+        });
+    }
+
     private static final class FaceCounter extends BakedVessels<Integer> {
         int builds;
         @Override protected Integer bake(PaintedVessel.Vertex a, PaintedVessel.Vertex b,

@@ -35,6 +35,10 @@ public final class VesselScreen extends Screen {
     public static void open(InteractionHand hand, BlockPos pos, int slot, ItemStack stack) {
         Minecraft.getInstance().setScreen(new VesselScreen(hand, pos, slot, stack));
     }
+    static boolean isPreviewStack(ItemStack stack) {
+        return Minecraft.getInstance().screen instanceof VesselScreen screen
+                && (stack == screen.preview || stack == screen.detachedLid);
+    }
     private Component label() {
         return Component.translatable(VesselData.lid(preview) ? "gui.primalpottery.lid.remove" : "gui.primalpottery.lid.put_on");
     }

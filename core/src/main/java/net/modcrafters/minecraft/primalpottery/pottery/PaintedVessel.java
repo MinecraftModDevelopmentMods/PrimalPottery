@@ -9,6 +9,7 @@ public final class PaintedVessel {
     static final int PAINT_TEXTURE = -2;
     private static final int SIDES = 8;
     private static final double UNITS = 32;
+    private static final double HALF_FACET_U = Math.sin(Math.PI / SIDES) * 16 / UNITS;
     private static final double[] X = new double[SIDES + 1];
     private static final double[] Z = new double[SIDES + 1];
     static {
@@ -113,10 +114,15 @@ public final class PaintedVessel {
     }
 
     private void clayWall(PotteryProfile.Station low, PotteryProfile.Station high, int side, boolean outside) {
-        Vertex a = vertex(side, low.radius(), low.y(), 0, 16);
-        Vertex b = vertex(side + 1, low.radius(), low.y(), 16, 16);
-        Vertex c = vertex(side + 1, high.radius(), high.y(), 16, 0);
-        Vertex d = vertex(side, high.radius(), high.y(), 0, 0);
+        // Carry the clay grain across profile joints. Repeating a whole sprite on each
+        // thin ring creates horizontal bands even under uniform lighting.
+        double center = 8 + 4 * Math.cos((side + 1) * 2 * Math.PI / SIDES);
+        double bottomV = (pot.height() - low.y()) * 16 / UNITS;
+        double topV = (pot.height() - high.y()) * 16 / UNITS;
+        Vertex a = vertex(side, low.radius(), low.y(), center - low.radius() * HALF_FACET_U, bottomV);
+        Vertex b = vertex(side + 1, low.radius(), low.y(), center + low.radius() * HALF_FACET_U, bottomV);
+        Vertex c = vertex(side + 1, high.radius(), high.y(), center + high.radius() * HALF_FACET_U, topV);
+        Vertex d = vertex(side, high.radius(), high.y(), center - high.radius() * HALF_FACET_U, topV);
         if (outside) faces.quad(b, a, d, c, CLAY);
         else faces.quad(a, b, c, d, CLAY);
     }

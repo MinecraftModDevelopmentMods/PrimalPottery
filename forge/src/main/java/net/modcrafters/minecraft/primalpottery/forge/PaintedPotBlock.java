@@ -28,6 +28,10 @@ public final class PaintedPotBlock extends BaseEntityBlock {
 
     @Override public BlockEntity newBlockEntity(BlockPos pos, BlockState state) { return new PaintedPotEntity(pos, state); }
     @Override public RenderShape getRenderShape(BlockState state) { return RenderShape.MODEL; }
+    @Override public float getShadeBrightness(BlockState state, BlockGetter level, BlockPos pos) {
+        // A large pot has a full selection box, but its curved sides leave the corners open.
+        return 1f;
+    }
     @Override public VoxelShape getShape(BlockState state, BlockGetter level, BlockPos pos, CollisionContext ctx) {
         if (!(level.getBlockEntity(pos) instanceof PaintedPotEntity pots)) return SHAPE;
         VoxelShape outline = Shapes.empty();
