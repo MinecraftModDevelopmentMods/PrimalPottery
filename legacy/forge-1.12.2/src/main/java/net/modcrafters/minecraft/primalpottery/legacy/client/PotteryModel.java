@@ -88,7 +88,9 @@ public final class PotteryModel extends BakedModelWrapper<IBakedModel> {
                 new ModelResourceLocation(PrimalPotteryForge.ID, "inventory"),
                 new ModelResourceLocation(PrimalPotteryForge.RAW.getRegistryName(), "inventory")}) {
             IBakedModel base = event.getModelRegistry().getObject(key);
-            PotteryQuads bakery = new PotteryQuads(base.getParticleTexture(), inks, sheet, Minecraft.getMinecraft().getTextureMapBlocks().getAtlasSprite("primalpottery:block/dyed_clay"));
+            PotteryQuads bakery = new PotteryQuads(base.getParticleTexture(), inks, sheet,
+                    Minecraft.getMinecraft().getTextureMapBlocks().getAtlasSprite("primalpottery:block/dyed_clay"),
+                    "inventory".equals(key.getVariant()));
             InventoryPotteryTransform inventory = new InventoryPotteryTransform(base.handlePerspective(ItemCameraTransforms.TransformType.GUI).getRight());
             event.getModelRegistry().putObject(key, new PotteryModel(base, bakery, bakery.model(PaintedVessel.SAMPLE), inventory));
         }
@@ -109,6 +111,10 @@ public final class PotteryModel extends BakedModelWrapper<IBakedModel> {
         return VesselModels.append(bakery.model(layout.at(slot), slot, layout.tint(slot)), stacks[slot], slot);
     }
 
+    // The miniature canopy extends outside the cube used for Forge's corner interpolation.
+    @Override public boolean isAmbientOcclusion() { return false; }
+    @Override public boolean isAmbientOcclusion(IBlockState state) { return false; }
+
     @Override public ItemOverrideList getOverrides() { return overrides; }
 
     @Override public Pair<? extends IBakedModel, Matrix4f> handlePerspective(ItemCameraTransforms.TransformType type) {
@@ -120,7 +126,12 @@ public final class PotteryModel extends BakedModelWrapper<IBakedModel> {
         if (side != null) return Collections.emptyList();
         if (state instanceof IExtendedBlockState) {
             net.modcrafters.minecraft.primalpottery.pottery.PotteryLayout layout = ((IExtendedBlockState) state).getValue(PaintedPotBlock.LAYOUT);
-            if (layout != null) return placed(layout, ((IExtendedBlockState) state).getValue(PaintedPotBlock.STACKS));
+            if (layout != null) {
+                IExtendedBlockState extended = (IExtendedBlockState) state;
+                List<BakedQuad> mesh = placed(layout, extended.getValue(PaintedPotBlock.STACKS));
+                PaintedPotBlock.PlantLight light = extended.getValue(PaintedPotBlock.PLANT_LIGHT);
+                return light == null ? mesh : PlantQuad.lit(mesh, light);
+            }
             Pottery profile = ((IExtendedBlockState) state).getValue(PaintedPotBlock.PROFILE);
             if (profile != null) return bakery.model(profile);
         }

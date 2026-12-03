@@ -11,6 +11,8 @@ import net.minecraft.tileentity.TileEntity;
 import net.minecraft.client.Minecraft;
 import net.modcrafters.minecraft.primalpottery.pottery.FacePaint;
 import net.modcrafters.minecraft.primalpottery.pottery.Pottery;
+import net.modcrafters.minecraft.primalpottery.pottery.PotteryDisc;
+import net.modcrafters.minecraft.primalpottery.legacy.ForgeStackProfiles;
 import net.modcrafters.minecraft.primalpottery.legacy.ForgePotteryTags;
 import net.modcrafters.minecraft.primalpottery.legacy.PaintedPotEntity;
 import net.minecraft.client.gui.GuiMainMenu;
@@ -100,6 +102,7 @@ public final class DisplayCheck {
         if (referenceStarted != 0) {
             if (mc.player.posX > 39 && System.nanoTime() - referenceStarted > 4_000_000_000L) {
                 screenshot(mc, "reference.png");
+                LightingCheck.verify(mc);
                 InventoryIconCheck.verify(mc);
                 mc.shutdown();
             }
@@ -151,19 +154,36 @@ public final class DisplayCheck {
         net.minecraft.server.MinecraftServer server = mc.getIntegratedServer();
         server.addScheduledTask(() -> {
             WorldServer level = server.getWorld(0);
-            level.setBlockState(new BlockPos(40, 79, -2), Blocks.STONE.getDefaultState());
-            level.setBlockState(new BlockPos(40, 80, 0), Blocks.STONE.getDefaultState());
-            level.setBlockState(new BlockPos(40, 81, 0), PrimalPotteryForge.POT.getDefaultState());
-            BlockPos neighbor = new BlockPos(39, 81, 0);
-            level.setBlockState(neighbor.down(), Blocks.STONE.getDefaultState());
-            level.setBlockState(neighbor, PrimalPotteryForge.POT.getDefaultState());
+            level.setBlockState(new BlockPos(40, 79, -3), Blocks.STONE.getDefaultState());
+            for (int x = 38; x <= 42; x++) {
+                for (int y = 80; y <= 84; y++) level.setBlockState(new BlockPos(x, y, 1), Blocks.PLANKS.getDefaultState());
+                for (int z = -2; z <= 0; z++) level.setBlockState(new BlockPos(x, 84, z), Blocks.PLANKS.getDefaultState());
+            }
+            level.setBlockState(new BlockPos(39, 83, 0), Blocks.GLOWSTONE.getDefaultState());
+            Pottery vase = new Pottery(Pottery.Size.LARGE, Arrays.asList(new PotteryDisc(5, 8, 6), new PotteryDisc(6, 13, 11),
+                    new PotteryDisc(7, 15, 13), new PotteryDisc(7, 10, 8), new PotteryDisc(2, 10)));
+            ItemStack planter = VesselGameplay.planter.copy();
+            LightingCheck.tallTree(planter);
+            ForgeStackProfiles.INSTANCE.write(planter, vase);
+            ItemStack dyed = new ItemStack(PrimalPotteryForge.POT);
+            ForgeStackProfiles.INSTANCE.write(dyed, vase);
+            dyed.getTagCompound().setString("dye", "magenta");
             ItemStack checker = new ItemStack(PrimalPotteryForge.POT);
             checker.setTagInfo("pottery", ForgePotteryTags.save(CHECKER));
-            PrimalPotteryForge.POT.onBlockPlacedBy(level, neighbor, level.getBlockState(neighbor), null, checker);
+            ItemStack[] display = {checker, planter, dyed};
+            for (int i = 0; i < display.length; i++) {
+                BlockPos pos = new BlockPos(39 + i, 81, 0);
+                level.setBlockState(pos.down(), Blocks.STONE.getDefaultState());
+                level.setBlockState(pos, PrimalPotteryForge.POT.getDefaultState());
+                PrimalPotteryForge.POT.onBlockPlacedBy(level, pos, level.getBlockState(pos), null, display[i]);
+            }
             net.minecraft.entity.player.EntityPlayerMP player = server.getPlayerList().getPlayers().get(0);
-            player.inventory.setInventorySlotContents(player.inventory.currentItem, new ItemStack(PrimalPotteryForge.POT));
+            player.inventory.clear();
+            player.inventory.setInventorySlotContents(3, dyed);
+            player.inventory.setInventorySlotContents(4, planter);
+            player.inventory.setInventorySlotContents(5, checker);
             player.inventoryContainer.detectAndSendChanges();
-            player.connection.setPlayerLocation(40.5, 80, -1.5, 0, 15);
+            player.connection.setPlayerLocation(40.5, 80, -2.5, 0, -11);
         });
     }
 

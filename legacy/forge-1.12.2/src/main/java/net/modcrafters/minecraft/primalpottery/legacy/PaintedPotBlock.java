@@ -46,6 +46,15 @@ public final class PaintedPotBlock extends Block implements ITileEntityProvider 
         public boolean isValid(ItemStack[] stacks) { return stacks != null; }
         public String valueToString(ItemStack[] stacks) { return Integer.toString(stacks.length); }
     };
+    public interface PlantLight {
+        int at(BlockPos cell);
+    }
+    public static final IUnlistedProperty<PlantLight> PLANT_LIGHT = new IUnlistedProperty<PlantLight>() {
+        public String getName() { return "plant_light"; }
+        public Class<PlantLight> getType() { return PlantLight.class; }
+        public boolean isValid(PlantLight light) { return light != null; }
+        public String valueToString(PlantLight light) { return "local"; }
+    };
     private static final AxisAlignedBB BOUNDS = new AxisAlignedBB(.25, 0, .25, .75, .5, .75);
 
     PaintedPotBlock() {
@@ -55,12 +64,23 @@ public final class PaintedPotBlock extends Block implements ITileEntityProvider 
     }
 
     @Override protected BlockStateContainer createBlockState() {
-        return new ExtendedBlockState(this, new IProperty<?>[0], new IUnlistedProperty<?>[]{PROFILE, LAYOUT, STACKS});
+        return new ExtendedBlockState(this, new IProperty<?>[0], new IUnlistedProperty<?>[]{PROFILE, LAYOUT, STACKS, PLANT_LIGHT});
     }
     @Override public IBlockState getExtendedState(IBlockState state, IBlockAccess world, BlockPos pos) {
         TileEntity tile = world instanceof ChunkCache
                 ? ((ChunkCache) world).getTileEntity(pos, Chunk.EnumCreateEntityType.CHECK) : world.getTileEntity(pos);
-        return tile instanceof PaintedPotEntity ? ((IExtendedBlockState)state).withProperty(PROFILE, ((PaintedPotEntity)tile).profile()).withProperty(LAYOUT, ((PaintedPotEntity)tile).layout()).withProperty(STACKS, ((PaintedPotEntity)tile).snapshot()) : state;
+        if (!(tile instanceof PaintedPotEntity)) return state;
+        PaintedPotEntity pot = (PaintedPotEntity) tile;
+        ItemStack[] stacks = pot.snapshot();
+        IExtendedBlockState extended = ((IExtendedBlockState) state).withProperty(PROFILE, pot.profile())
+                .withProperty(LAYOUT, pot.layout()).withProperty(STACKS, stacks);
+        for (ItemStack stack : stacks) {
+            if (stack != null && stack.hasTagCompound() && stack.getTagCompound().hasKey("plant")) {
+                BlockPos origin = pos.toImmutable();
+                return extended.withProperty(PLANT_LIGHT, cell -> world.getCombinedLight(origin.add(cell), 0));
+            }
+        }
+        return extended;
     }
     @Override public TileEntity createNewTileEntity(World world, int metadata) { return new PaintedPotEntity(); }
     @Override public BlockRenderLayer getBlockLayer() { return BlockRenderLayer.CUTOUT_MIPPED; }

@@ -162,7 +162,7 @@ public final class VesselModels extends VesselMesh<BakedQuad, TextureAtlasSprite
         for (BakedQuad quad : source) {
             int tint = quad.hasTintIndex() ? Minecraft.getMinecraft().getBlockColors().colorMultiplier(state, null, null, quad.getTintIndex()) : -1;
             int[] data = transform(quad.getVertexData(), bx, by, bz, size, tint);
-            faces.add(new BakedQuad(data, -1, quad.getFace(), quad.getSprite(), quad.shouldApplyDiffuseLighting(), quad.getFormat()));
+            faces.add(new PlantQuad(data, quad, new BlockPos(bx + size / 2, by + size / 2, bz + size / 2)));
         }
     }
     @Override protected float u(TextureAtlasSprite sprite, double pixel) { return sprite.getInterpolatedU(pixel); }

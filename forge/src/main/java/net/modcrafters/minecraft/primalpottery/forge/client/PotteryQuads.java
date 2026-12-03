@@ -38,25 +38,7 @@ final class PotteryQuads extends VesselQuadPacker<BakedQuad, TextureAtlasSprite>
         Direction face = Direction.getNearest(nx, ny, nz);
         if (inventoryModel) return new BakedQuad(vertices, -1, face, sprite, true);
 
-        // Axis-based block lighting flips abruptly between neighboring rings of a curved wall.
-        // Bake the directional component only. Minecraft still supplies the local sky and block light.
-        float shade = wallShade(nx, ny, nz);
-        for (int i = 3; i < vertices.length; i += 8) {
-            int color = vertices[i];
-            int r = Math.round((color & 255) * shade);
-            int g = Math.round((color >>> 8 & 255) * shade);
-            int b = Math.round((color >>> 16 & 255) * shade);
-            vertices[i] = (color & 0xff000000) | b << 16 | g << 8 | r;
-        }
+        shadeWall(vertices, nx, ny, nz, (x, y, z) -> QuadLighter.calculateShade(x, y, z, false));
         return new BakedQuad(vertices, -1, face, sprite, false, false);
-    }
-
-    private static float wallShade(float nx, float ny, float nz) {
-        float radial = (float) Math.hypot(nx, nz);
-        if (radial == 0) return ny < 0 ? .5f : 1f;
-        // Match the restrained fired-clay tilt in the modern pottery renderer.
-        float slope = Math.max(-.99f, Math.min(.99f, ny / radial)) * .30f;
-        float length = (float) Math.sqrt(1 + slope * slope);
-        return QuadLighter.calculateShade(nx / radial / length, slope / length, nz / radial / length, false);
     }
 }

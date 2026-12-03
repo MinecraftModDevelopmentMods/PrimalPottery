@@ -14,7 +14,7 @@ import net.modcrafters.minecraft.primalpottery.pottery.Pottery;
 
 /** Click the exposed support beside the vessel left by the selective harvest check. */
 final class PlacementClientCheck {
-    private enum Step { SETUP, PLACE, CHECK_OCCUPIED, OPEN_LID, DONE }
+    private enum Step { SETUP, PLACE, CLICK, CHECK_OCCUPIED, OPEN_LID, DONE }
     private static final BlockPos SITE = PlacementGameplay.SITE;
     private Step step = Step.SETUP;
     private Future<?> task;
@@ -46,6 +46,11 @@ final class PlacementClientCheck {
             case PLACE:
                 if (pots == null || pots.layout().count() != 1 || held.getCount() != 2
                         || !PaintingRegistration.isPot(held) || client.playerController.isInCreativeMode()) return false;
+                // Let the server process the teleport acknowledgement before the placement packet.
+                if (client.player.getDistanceSq(SITE) > 9) return false;
+                task = server.addScheduledTask(() -> {});
+                break;
+            case CLICK:
                 if (click(client, SITE.down(), 1) != EnumActionResult.SUCCESS) throw new AssertionError("Second pot rejected on support");
                 break;
             case CHECK_OCCUPIED:
