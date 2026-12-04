@@ -1,7 +1,15 @@
 # Primal Pottery
 
-Shape clay on a wheel.
+[![CurseForge downloads](https://img.shields.io/curseforge/dt/1832980?label=CurseForge&logo=curseforge&color=F16436)](https://www.curseforge.com/minecraft/mc-mods/primal-pottery)
+[![Minecraft versions on CurseForge](https://img.shields.io/badge/dynamic/json?url=https%3A%2F%2Fapi.cfwidget.com%2F1832980&query=%24.versions.*~&label=Minecraft&color=4C873A)](https://www.curseforge.com/minecraft/mc-mods/primal-pottery/files/all)
 
-The `main` branch is a Java mod built with Stonecutter. NeoForge covers 1.20.6, 1.21.1, and 26.3. Fabric covers 26.3. Shared sources are written for 26.3. The Forge 1.12 mod remains on the `1.12` branch.
+<!--
+[![Modrinth downloads](https://img.shields.io/modrinth/dt/PB2YbT35?label=Modrinth&logo=modrinth&color=00AF5C)](https://modrinth.com/mod/PB2YbT35)
+[![Minecraft versions on Modrinth](https://img.shields.io/modrinth/game-versions/PB2YbT35?label=Minecraft&logo=modrinth&color=00AF5C)](https://modrinth.com/mod/PB2YbT35/versions)
+-->
 
-`./gradlew collectJars` writes the loader jars to `build/libs/<version>/`.
+[![Join Discord](https://img.shields.io/badge/Discord-Join-5865F2?logo=discord&logoColor=white)](https://discord.tophatcat.dev/)
+
+Shape clay on a pottery wheel in Minecraft, fire and paint your creations, and use them to grow miniature trees or serve meals.
+
+Please check the [wiki](https://github.com/MinecraftModDevelopmentMods/PrimalPottery/wiki) for details.
