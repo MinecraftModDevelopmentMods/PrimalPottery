@@ -1,6 +1,6 @@
 modLoader="javafml"
 loaderVersion="[47,)"
-license="MIT"
+license="All Rights Reserved"
 [[mods]]
 modId="primalpottery"
 version="${file.jarVersion}"
