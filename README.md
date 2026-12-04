@@ -1,7 +1,5 @@
 # Primal Pottery
 
-Shape clay on a wheel.
+Shape clay on a pottery wheel in Minecraft, fire and paint your creations, and use them to grow miniature trees or serve meals.
 
-The `main` branch is a Java mod built with Stonecutter. NeoForge covers 1.20.6, 1.21.1, and 26.3. Fabric covers 26.3. Shared sources are written for 26.3. The Forge 1.12 mod remains on the `1.12` branch.
-
-`./gradlew collectJars` writes the loader jars to `build/libs/<version>/`.
+[![CurseForge downloads](https://img.shields.io/curseforge/dt/1832980?label=CurseForge&logo=curseforge&color=F16436)](https://www.curseforge.com/minecraft/mc-mods/primal-pottery)
