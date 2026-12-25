@@ -1,0 +1,9 @@
+{
+  "type": "enderio:alloy_smelting",
+  "conditions": [{ "type": "forge:mod_loaded", "modid": "enderio" }],
+  "inputs": [{ "ingredient": { "item": "primalpottery:raw_pottery" }, "count": 1 }],
+  "result": { "item": "primalpottery:pottery" },
+  "energy": 1500,
+  "experience": 0.1,
+  "is_smelting": true
+}

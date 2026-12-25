@@ -20,7 +20,7 @@ public final class PrimalPotteryForge {
     private static final DeferredRegister<BlockEntityType<?>> ENTITIES = DeferredRegister.create(ForgeRegistries.BLOCK_ENTITY_TYPES, MOD_ID);
 
     static final RegistryObject<PaintedPotBlock> POT = BLOCKS.register("pottery", PaintedPotBlock::new);
-    static final RegistryObject<BlockItem> ITEM = ITEMS.register("pottery", () -> new PotteryBlockItem(POT.get()));
+    public static final RegistryObject<BlockItem> ITEM = ITEMS.register("pottery", () -> new PotteryBlockItem(POT.get()));
     public static final RegistryObject<BlockEntityType<PaintedPotEntity>> ENTITY = ENTITIES.register("pottery",
             () -> BlockEntityType.Builder.of(PaintedPotEntity::new, POT.get()).build(null));
 
@@ -33,6 +33,10 @@ public final class PrimalPotteryForge {
     private static final DeferredRegister<net.minecraft.world.item.crafting.RecipeSerializer<?>> RECIPES =
             DeferredRegister.create(ForgeRegistries.RECIPE_SERIALIZERS, MOD_ID);
     static final RegistryObject<FirePotteryRecipe.Serializer> FIRING = RECIPES.register("fire_pottery", FirePotteryRecipe.Serializer::new);
+    /** Null without Mekanism. */
+    public static final RegistryObject<net.minecraft.world.item.crafting.RecipeSerializer<?>> MEKANISM_SMELTING =
+            net.minecraftforge.fml.ModList.get().isLoaded("mekanism") ? RECIPES.register("mekanism_smelting",
+                    () -> new net.modcrafters.minecraft.primalpottery.forge.compat.MekanismSmelting.Serializer()) : null;
 
     private static final EnumMap<TemplateKind, RegistryObject<Item>> TEMPLATES = new EnumMap<>(TemplateKind.class);
 

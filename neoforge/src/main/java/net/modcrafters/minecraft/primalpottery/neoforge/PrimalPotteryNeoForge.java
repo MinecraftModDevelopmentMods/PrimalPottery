@@ -90,6 +90,8 @@ public class PrimalPotteryNeoForge {
         event.register(Registries.BLOCK_ENTITY_TYPE, helper -> ModBlockEntities.register(helper::register));
         event.register(Registries.ITEM, helper -> ModItems.register(helper::register));
         event.register(Registries.RECIPE_SERIALIZER, helper -> ModRecipes.register(helper::register));
+        //? if =1.21.1
+        //if (net.neoforged.fml.ModList.get().isLoaded("mekanism")) event.register(Registries.RECIPE_SERIALIZER, helper -> helper.register(net.modcrafters.minecraft.primalpottery.Ids.of("mekanism_smelting"), net.modcrafters.minecraft.primalpottery.neoforge.compat.MekanismSmelting.SERIALIZER));
         //? if >=26.1 {
         event.register(net.minecraft.core.registries.Registries.TEST_INSTANCE_TYPE, helper -> {
             helper.register(net.modcrafters.minecraft.primalpottery.Ids.of("wheel"), PotteryGameTests.codec());
