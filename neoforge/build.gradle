@@ -82,6 +82,26 @@ tasks.named('compileJava', JavaCompile) {
     }
 }
 
+if (stonecutter.current.project == '1.21.1') {
+    // Only to compile against; none of these mods are required.
+    repositories {
+        exclusiveContent {
+            forRepository { maven { url = 'https://modmaven.dev/' } }
+            filter { includeGroup 'mekanism' }
+        }
+        exclusiveContent {
+            forRepository { maven { url = 'https://cursemaven.com' } }
+            filter { includeGroup 'curse.maven' }
+        }
+    }
+    dependencies {
+        compileOnly 'mekanism:Mekanism:1.21.1-10.7.19.85:api'
+        compileOnly 'curse.maven:ender-io-64578:10311053'
+        compileOnly 'curse.maven:modern-industrialization-405388:9878258'
+        compileOnly 'curse.maven:tesseract-api-1067672:10052771'
+    }
+}
+
 neoForge {
     version = neoforge_version
     def at = file('src/main/resources/META-INF/accesstransformer.cfg')

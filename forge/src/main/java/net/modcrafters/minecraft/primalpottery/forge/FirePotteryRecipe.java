@@ -15,13 +15,31 @@ public final class FirePotteryRecipe extends SmeltingRecipe {
     }
 
     @Override public ItemStack assemble(Container furnace, RegistryAccess registries) {
-        ItemStack fired = new ItemStack(PrimalPotteryForge.ITEM.get());
-        ItemStack raw = furnace.getItem(0);
-        if (raw.hasTag()) fired.setTag(raw.getTag().copy());
+        ItemStack fired = fired(furnace.getItem(0));
         // Forge's furnace compares item IDs before growing an occupied output slot.
         ItemStack output = furnace.getContainerSize() > 2 ? furnace.getItem(2) : ItemStack.EMPTY;
         return output.isEmpty() || ItemStack.isSameItemSameTags(output, fired) ? fired : ItemStack.EMPTY;
     }
+
+    /** For machines that hand out a recipe's fixed result: fires {@code input} instead when it is raw pottery. */
+    public static ItemStack preserveProfile(ItemStack result, ItemStack input) {
+        return input.is(PrimalPotteryForge.RAW.get()) && result.is(PrimalPotteryForge.ITEM.get()) ? fired(input) : result;
+    }
+
+    /** The same, for machines that only compare item types: nothing while {@code output} holds anything but the same pot. */
+    public static ItemStack preserveProfile(ItemStack result, ItemStack input, ItemStack output) {
+        ItemStack fired = preserveProfile(result, input);
+        return fired == result || output.isEmpty() || ItemStack.isSameItemSameTags(output, fired) ? fired : ItemStack.EMPTY;
+    }
+
+    private static ItemStack fired(ItemStack raw) {
+        ItemStack fired = new ItemStack(PrimalPotteryForge.ITEM.get());
+        if (raw.hasTag()) fired.setTag(raw.getTag().copy());
+        return fired;
+    }
+
+    // Special: the result depends on the input. Machines that skip such recipes leave the raw pot alone instead of losing its shape.
+    @Override public boolean isSpecial() { return true; }
 
     @Override public RecipeSerializer<?> getSerializer() { return PrimalPotteryForge.FIRING.get(); }
 

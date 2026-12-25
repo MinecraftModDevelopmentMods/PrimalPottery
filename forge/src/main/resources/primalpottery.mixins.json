@@ -1,0 +1,10 @@
+{
+  "required": true,
+  "minVersion": "0.8",
+  "package": "net.modcrafters.minecraft.primalpottery.forge.mixin",
+  "compatibilityLevel": "JAVA_17",
+  "mixins": [
+    "BlueSkiesFurnaceMixin", "CreateRecipeMixin", "CrudeFurnaceMixin", "EnderIoSmeltingMixin", "EnderIoTaskMixin", "FurnaceHeaterMixin",
+    "GregTechFurnaceMixin", "HeatFrameMixin", "IronFurnaceMixin", "JumboFurnaceMixin", "SophisticatedCookingMixin", "SteamOvenMixin", "ThermalRecipeMixin"
+  ]
+}

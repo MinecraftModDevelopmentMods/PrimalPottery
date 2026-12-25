@@ -6,11 +6,38 @@ plugins {
 evaluationDependsOn(':core')
 java.toolchain.languageVersion = JavaLanguageVersion.of(17)
 base.archivesName = 'primalpottery-forge-1.20.1'
+repositories {
+    // Only to compile against; none of these mods are required.
+    exclusiveContent {
+        forRepository { maven { url = 'https://modmaven.dev/' } }
+        filter { includeGroup 'mekanism' }
+    }
+    exclusiveContent {
+        forRepository { maven { url = 'https://maven.covers1624.net/' } }
+        filter { includeGroup 'com.teamcofh' }
+    }
+    exclusiveContent {
+        forRepository { maven { url = 'https://cursemaven.com' } }
+        filter { includeGroup 'curse.maven' }
+    }
+    exclusiveContent {
+        forRepository { maven { url = 'https://api.modrinth.com/maven' } }
+        filter { includeGroup 'maven.modrinth' }
+    }
+}
 dependencies {
     implementation project(':core')
+    modCompileOnly 'mekanism:Mekanism:1.20.1-10.4.15.75:api'
+    modCompileOnly('com.teamcofh:cofh_core:1.20.1-11.0.2.56') { transitive = false }
+    modCompileOnly('com.teamcofh:thermal_core:1.20.1-11.0.6.24') { transitive = false }
+    modCompileOnly 'curse.maven:ender-io-64578:7004092'
+    modCompileOnly 'curse.maven:gregtechceu-modern-890405:7022042'
+    modCompileOnly 'curse.maven:jei-238222:7037120'
+    modCompileOnly 'maven.modrinth:jumbo-furnace:Dg4hXqSE'
 }
+mixin { config 'primalpottery.mixins.json' }
 jar {
-    manifest.attributes('Implementation-Version': project.version)
+    manifest.attributes('Implementation-Version': project.version, 'MixinConfigs': 'primalpottery.mixins.json')
     from(project(':core').sourceSets.main.output)
     from(rootProject.file('LICENSE'))
 }

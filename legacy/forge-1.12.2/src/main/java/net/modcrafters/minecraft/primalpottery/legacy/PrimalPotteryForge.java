@@ -40,6 +40,11 @@ public final class PrimalPotteryForge {
         GameRegistry.addSmelting(RAW, new net.minecraft.item.ItemStack(POT), 0.1F);
     }
 
+    @Mod.EventHandler public void compat(net.minecraftforge.fml.common.event.FMLLoadCompleteEvent event) {
+        if (net.minecraftforge.fml.common.Loader.isModLoaded("mekanism"))
+            net.modcrafters.minecraft.primalpottery.legacy.compat.MekanismSmelting.register();
+    }
+
     @SubscribeEvent public static void registerBlocks(RegistryEvent.Register<Block> event) {
         event.getRegistry().register(WHEEL.setRegistryName("primalpottery", "pottery_wheel"));
         event.getRegistry().register(POT.setRegistryName(ID));

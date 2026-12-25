@@ -3,6 +3,7 @@ package net.modcrafters.minecraft.primalpottery.pottery;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.ArrayList;
@@ -334,6 +335,22 @@ class PotteryTest {
         assertNull(PotteryItem.dye(clear));
         assertEquals(profile.discs(), PotteryItem.read(clear).discs());
         assertEquals(FirePotteryRecipe.SERIALIZER, FirePotteryRecipe.INSTANCE.getSerializer());
+        // Mekanism and others cast every smelting recipe to this, and crash the server if one isn't.
+        assertTrue((Object) FirePotteryRecipe.INSTANCE instanceof net.minecraft.world.item.crafting.SmeltingRecipe);
+        // Other mods' machines start from the recipe's fixed result.
+        ItemStack machine = FirePotteryRecipe.preserveProfile(new ItemStack(ModItems.POTTERY), painted);
+        assertEquals(profile.discs(), PotteryItem.read(machine).discs());
+        assertEquals("blue", PotteryItem.dye(machine));
+        ItemStack unrelated = new ItemStack(net.minecraft.world.item.Items.GLASS);
+        assertSame(unrelated, FirePotteryRecipe.preserveProfile(unrelated, painted));
+        ItemStack notRaw = new ItemStack(ModItems.POTTERY);
+        assertSame(notRaw, FirePotteryRecipe.preserveProfile(notRaw, new ItemStack(net.minecraft.world.item.Items.SAND)));
+        // A finished slot takes the same pot again, but nothing else.
+        ItemStack plain = new ItemStack(ModItems.POTTERY);
+        assertTrue(ItemStack.isSameItemSameComponents(machine, FirePotteryRecipe.preserveProfile(plain, painted, ItemStack.EMPTY)));
+        assertTrue(ItemStack.isSameItemSameComponents(machine, FirePotteryRecipe.preserveProfile(plain, painted, machine)));
+        assertTrue(FirePotteryRecipe.preserveProfile(plain, painted, plain).isEmpty());
+        assertSame(unrelated, FirePotteryRecipe.preserveProfile(unrelated, painted, plain));
         //? if >=26.1 {
         assertEquals(net.minecraft.world.item.crafting.RecipeType.SMELTING, FirePotteryRecipe.INSTANCE.getType());
         assertEquals(net.minecraft.world.item.crafting.RecipeBookCategories.FURNACE_MISC, FirePotteryRecipe.INSTANCE.recipeBookCategory());

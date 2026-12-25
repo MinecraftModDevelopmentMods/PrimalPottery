@@ -3,12 +3,11 @@ package net.modcrafters.minecraft.primalpottery.recipe;
 import com.mojang.serialization.MapCodec;
 import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.world.item.ItemStack;
-import net.minecraft.world.item.crafting.AbstractCookingRecipe;
 import net.minecraft.world.item.crafting.Ingredient;
 //? if >=26.1
 import net.minecraft.world.item.crafting.Recipe;
 import net.minecraft.world.item.crafting.RecipeSerializer;
-import net.minecraft.world.item.crafting.RecipeType;
+import net.minecraft.world.item.crafting.SmeltingRecipe;
 import net.minecraft.world.level.Level;
 import net.modcrafters.minecraft.primalpottery.item.ModItems;
 import net.modcrafters.minecraft.primalpottery.item.PotteryItem;
@@ -17,7 +16,7 @@ import net.modcrafters.minecraft.primalpottery.pottery.VesselContents;
 import net.minecraft.world.item.crafting.SingleRecipeInput;
 
 /** Smelts raw pottery, dyed or not, into the fired item. The parent result is never used. */
-public final class FirePotteryRecipe extends AbstractCookingRecipe {
+public final class FirePotteryRecipe extends SmeltingRecipe {
     public static final FirePotteryRecipe INSTANCE = new FirePotteryRecipe();
     //? if >=26.1 {
     public static final RecipeSerializer<FirePotteryRecipe> SERIALIZER = new RecipeSerializer<>(MapCodec.unit(INSTANCE), StreamCodec.unit(INSTANCE));
@@ -49,7 +48,6 @@ public final class FirePotteryRecipe extends AbstractCookingRecipe {
     //?} else {
     /*private FirePotteryRecipe() {
         super(
-                RecipeType.SMELTING,
                 "",
                 net.minecraft.world.item.crafting.CookingBookCategory.MISC,
                 Ingredient.of(ModItems.RAW_POTTERY),
@@ -68,7 +66,7 @@ public final class FirePotteryRecipe extends AbstractCookingRecipe {
 
     @Override
     public ItemStack assemble(SingleRecipeInput input) {
-        return this.fired(input.item());
+        return fired(input.item());
     }
     //?} elif >=1.21 {
     /*@Override
@@ -78,7 +76,7 @@ public final class FirePotteryRecipe extends AbstractCookingRecipe {
 
     @Override
     public ItemStack assemble(SingleRecipeInput input, net.minecraft.core.HolderLookup.Provider registries) {
-        return this.fired(input.item());
+        return fired(input.item());
     }
     *///?} else {
     /*@Override
@@ -88,7 +86,7 @@ public final class FirePotteryRecipe extends AbstractCookingRecipe {
 
     @Override
     public ItemStack assemble(net.minecraft.world.Container input, net.minecraft.core.HolderLookup.Provider registries) {
-        return this.fired(input.getItem(0));
+        return fired(input.getItem(0));
     }
     *///?}
 
@@ -97,29 +95,31 @@ public final class FirePotteryRecipe extends AbstractCookingRecipe {
         return true;
     }
 
+    //? if >=26.1 {
     @Override
+    @SuppressWarnings("unchecked")
+    public RecipeSerializer<SmeltingRecipe> getSerializer() {
+        return (RecipeSerializer<SmeltingRecipe>) (RecipeSerializer<?>) SERIALIZER;
+    }
+    //?} else {
+    /*@Override
     public RecipeSerializer<FirePotteryRecipe> getSerializer() {
         return SERIALIZER;
     }
+    *///?}
 
-    @Override
-    public RecipeType<? extends AbstractCookingRecipe> getType() {
-        return RecipeType.SMELTING;
+    /** For machines that hand out a recipe's fixed result: fires {@code input} instead when it is raw pottery. */
+    public static ItemStack preserveProfile(ItemStack result, ItemStack input) {
+        return input.is(ModItems.RAW_POTTERY) && result.is(ModItems.POTTERY) ? fired(input) : result;
     }
 
-    //? if >=26.1 {
-    @Override
-    protected net.minecraft.world.item.Item furnaceIcon() {
-        return net.minecraft.world.item.Items.FURNACE;
+    /** The same, for machines that only compare item types: nothing while {@code output} holds anything but the same pot. */
+    public static ItemStack preserveProfile(ItemStack result, ItemStack input, ItemStack output) {
+        ItemStack fired = preserveProfile(result, input);
+        return fired == result || output.isEmpty() || ItemStack.isSameItemSameComponents(output, fired) ? fired : ItemStack.EMPTY;
     }
 
-    @Override
-    public net.minecraft.world.item.crafting.RecipeBookCategory recipeBookCategory() {
-        return net.minecraft.world.item.crafting.RecipeBookCategories.FURNACE_MISC;
-    }
-    //?}
-
-    private ItemStack fired(ItemStack raw) {
+    private static ItemStack fired(ItemStack raw) {
         return PotteryItem.stack(PotteryItem.read(raw), VesselContents.EMPTY, false, PotteryItem.dye(raw));
     }
 }

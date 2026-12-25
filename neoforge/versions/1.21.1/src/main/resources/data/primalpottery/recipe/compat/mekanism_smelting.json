@@ -1,0 +1,4 @@
+{
+  "type": "primalpottery:mekanism_smelting",
+  "neoforge:conditions": [{ "type": "neoforge:mod_loaded", "modid": "mekanism" }]
+}

@@ -31,10 +31,15 @@ minecraft {
         }
     }
 }
-repositories { mavenCentral() }
+repositories {
+    mavenCentral()
+    // Only to compile against Mekanism, which isn't required.
+    maven { url = 'https://cursemaven.com' }
+}
 dependencies {
     minecraft 'net.minecraftforge:forge:1.12.2-14.23.5.2864'
     implementation project(':core')
+    compileOnly 'curse.maven:mekanism-268560:2835175'
     testImplementation 'org.junit.jupiter:junit-jupiter:5.12.2'
     testRuntimeOnly 'org.junit.platform:junit-platform-launcher:1.12.2'
 }

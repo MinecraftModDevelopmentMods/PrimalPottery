@@ -8,7 +8,7 @@ import net.minecraft.util.text.TextFormatting;
 import net.minecraft.util.text.translation.I18n;
 import net.minecraft.world.World;
 
-final class RawPotteryItem extends Item {
+public final class RawPotteryItem extends Item {
     @Override public String getItemStackDisplayName(ItemStack stack) { return PotteryNames.display(stack, true); }
     @Override public int getItemStackLimit(ItemStack stack) {
         return PaintedPotEntity.fromStack(stack).size().emptyStackLimit;
