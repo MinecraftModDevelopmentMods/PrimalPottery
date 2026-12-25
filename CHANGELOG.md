@@ -8,6 +8,8 @@ After publishing, the action commits the next development version and changelog 
 
 ## Unreleased
 
+## 0.0.4
+
 - Servers with Mekanism on Minecraft 1.21.1, such as All the Mods 10, no longer crash on start.
 - Raw pottery keeps its shape and dye when you fire it in Iron Furnaces, Mekanism's energized smelter and smelting factories, Thermal Expansion's redstone furnace, or a Create fan blowing through lava. This covers the versions of those mods for Minecraft 1.12.2, 1.20.1 and 1.21.1.
 - The same goes for the furnaces of many other mods. On 1.21.1: Actually Additions, Ender IO, Extended Industrialization, Modern Industrialization, Nature's Aura, Neo Vitae, Oritech, PneumaticCraft, Railcraft and Steve's Carts. On 1.20.1: Blue Skies, Ender IO, GregTech, Jumbo Furnace, Nature's Aura, PneumaticCraft, Railcraft, Sophisticated Backpacks and Storage, and UtilitiX. On 1.12.2: Extra Utilities 2 and Project Red.
